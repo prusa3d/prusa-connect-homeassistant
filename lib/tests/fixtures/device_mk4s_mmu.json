@@ -132,6 +132,7 @@
     "/tools/0.1/active": false,
     "/tools/0.1/enabled": true,
     "/tools/0.1/material_package_instance/package/material/abbreviation": "PETG",
+    "/tools/0.1/material_package_instance/package/material/primary_color/color_rgba": "#00A0FFCC",
     "/tools/0.1/type": "FFF_FEEDER_SLOT",
     "/tools/0.2/active": false,
     "/tools/0.2/enabled": true,
