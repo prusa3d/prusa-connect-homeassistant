@@ -66,6 +66,8 @@ def test_mmu_slots() -> None:
     assert [s.id for s in slots] == ["0.0", "0.1", "0.2", "0.3", "0.4"]
     assert slots[0].active is True
     assert slots[1].material == "PETG"
+    assert slots[1].material_color == "#00A0FFCC"
+    assert slots[0].material_color is None
     assert slots[4].material == ""
 
 
@@ -87,6 +89,22 @@ def test_klipper_has_no_features() -> None:
     assert head.material is None
     assert device.build_volume is None
     assert device.arguments("core.command.set_nozzle_temperature") == ["celsius"]
+
+
+COLOR = "/tools/0/material_package_instance/package/material/primary_color/color_rgba"
+
+
+def test_material_color() -> None:
+    """The color is #rrggbb or #rrggbbaa; other text is no color."""
+    device = Device.from_dict(load("device_coreone.json"))
+    assert device.tools.tools["0"].material_color == "#ff8000"
+    device.apply(COLOR, "#0000FFCC")
+    assert device.tools.tools["0"].material_color == "#0000FFCC"
+    for text in ("orange", "#ff80", "#ff8000;background:red", "ff8000", 16744448):
+        device.apply(COLOR, text)
+        assert device.tools.tools["0"].material_color is None
+    device.apply(COLOR, None)
+    assert device.tools.tools["0"].material_color is None
 
 
 def test_apply_and_remove() -> None:

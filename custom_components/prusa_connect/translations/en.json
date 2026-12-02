@@ -242,10 +242,20 @@
         "name": "Tool {tool} nozzle temperature"
       },
       "material": {
-        "name": "Tool {tool} material"
+        "name": "Tool {tool} material",
+        "state_attributes": {
+          "color": {
+            "name": "Color"
+          }
+        }
       },
       "slot_material": {
-        "name": "Tool {tool} slot {slot} material"
+        "name": "Tool {tool} slot {slot} material",
+        "state_attributes": {
+          "color": {
+            "name": "Color"
+          }
+        }
       },
       "nozzle_diameter": {
         "name": "Tool {tool} nozzle diameter"

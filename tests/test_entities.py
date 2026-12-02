@@ -54,6 +54,9 @@ async def test_single_head(hass: HomeAssistant, setup_integration: MockConfigEnt
     assert float(_state(hass, "sensor", CORE_ONE, "time_remaining")) == 831 / 60
     assert _state(hass, "sensor", CORE_ONE, "tool:0:nozzle_temperature") == "215.0"
     assert _state(hass, "sensor", CORE_ONE, "tool:0:material") == "PLA"
+    material = hass.states.get(_entity_id(hass, "sensor", CORE_ONE, "tool:0:material"))
+    assert material is not None
+    assert material.attributes["color"] == "#ff8000"
     assert _state(hass, "sensor", CORE_ONE, "tool:0:nozzle_diameter") == "0.4"
     assert _state(hass, "binary_sensor", CORE_ONE, "tool:0:active") == STATE_ON
     assert _state(hass, "binary_sensor", CORE_ONE, "connected") == STATE_ON
@@ -94,6 +97,11 @@ async def test_mmu(hass: HomeAssistant, setup_integration: MockConfigEntry) -> N
     slot = hass.states.get(_entity_id(hass, "sensor", MK4S_MMU, "tool:0.2:material"))
     assert slot is not None
     assert slot.attributes["friendly_name"] == "MK4S DEMO-02 Tool 1 slot 3 material"
+    # A slot without a color has no color attribute.
+    assert "color" not in slot.attributes
+    colored = hass.states.get(_entity_id(hass, "sensor", MK4S_MMU, "tool:0.1:material"))
+    assert colored is not None
+    assert colored.attributes["color"] == "#00A0FFCC"
 
 
 async def test_xl_multi_head(hass: HomeAssistant, setup_integration: MockConfigEntry) -> None:

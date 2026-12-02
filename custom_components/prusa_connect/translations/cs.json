@@ -242,10 +242,20 @@
         "name": "Nástroj {tool} teplota trysky"
       },
       "material": {
-        "name": "Nástroj {tool} materiál"
+        "name": "Nástroj {tool} materiál",
+        "state_attributes": {
+          "color": {
+            "name": "Barva"
+          }
+        }
       },
       "slot_material": {
-        "name": "Nástroj {tool} slot {slot} materiál"
+        "name": "Nástroj {tool} slot {slot} materiál",
+        "state_attributes": {
+          "color": {
+            "name": "Barva"
+          }
+        }
       },
       "nozzle_diameter": {
         "name": "Nástroj {tool} průměr trysky"

@@ -138,6 +138,7 @@
     "/tools/0/features/nozzle_high_flow": false,
     "/tools/0/feeder/slot_count": 0,
     "/tools/0/material_package_instance/package/material/abbreviation": "PLA",
+    "/tools/0/material_package_instance/package/material/primary_color/color_rgba": "#ff8000",
     "/tools/0/nozzle_target_temp": 215,
     "/tools/0/nozzle_temp": 215,
     "/tools/0/type": "FFF_PRINT_HEAD"
