@@ -1,4 +1,4 @@
-"""Numbers for temperature targets and the print speed."""
+"""Numbers for temperature targets, the print speed and the flow."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from .helpers import command
 from .library import (
     ARG_TOOL,
     VERB_SET_BED_TEMPERATURE,
+    VERB_SET_FLOW,
     VERB_SET_NOZZLE_TEMPERATURE,
     VERB_SET_SPEED,
     Device,
@@ -70,6 +71,18 @@ SPEED = PrinterNumberDescription(
     value_fn=lambda d: d.speed,
     set_fn=lambda client, device, value: client.set_speed(device, value),
 )
+FLOW = PrinterNumberDescription(
+    key="flow",
+    translation_key="flow",
+    native_unit_of_measurement=PERCENTAGE,
+    native_min_value=20,
+    native_max_value=999,
+    native_step=1,
+    mode=NumberMode.BOX,
+    verb=VERB_SET_FLOW,
+    value_fn=lambda d: d.flow,
+    set_fn=lambda client, device, value: client.set_flow(device, value),
+)
 NOZZLE_TARGET = NumberEntityDescription(
     key="nozzle_target_temperature",
     translation_key="nozzle_target_temperature",
@@ -93,7 +106,7 @@ def _addressable(device: Device, head: Tool) -> bool:
 def _entities(coordinator: PrusaConnectCoordinator, device: Device) -> Iterator[Entity]:
     if not device.may("operate"):
         return
-    for description in (BED_TARGET, SPEED):
+    for description in (BED_TARGET, SPEED, FLOW):
         if device.supports(description.verb) and description.value_fn(device) is not None:
             yield PrinterNumber(coordinator, device, description)
     if device.supports(VERB_SET_NOZZLE_TEMPERATURE):

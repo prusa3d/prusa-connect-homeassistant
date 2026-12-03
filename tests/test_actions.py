@@ -86,10 +86,10 @@ async def test_single_head_nozzle_target_sends_no_tool(
     ]
 
 
-async def test_bed_and_speed(
+async def test_bed_speed_and_flow(
     hass: HomeAssistant, setup_integration: MockConfigEntry, mock_client: FakeClient
 ) -> None:
-    for key, value in (("bed_target_temperature", 60), ("speed", 150)):
+    for key, value in (("bed_target_temperature", 60), ("speed", 150), ("flow", 95)):
         await hass.services.async_call(
             NUMBER_DOMAIN,
             SERVICE_SET_VALUE,
@@ -99,6 +99,7 @@ async def test_bed_and_speed(
     assert mock_client.commands == [
         (CORE_ONE, "core.command.set_bed_temperature", {"bed_temperature": 60}),
         (CORE_ONE, "core.command.set_speed", {"speed": 150}),
+        (CORE_ONE, "core.command.set_flow", {"flow": 95}),
     ]
 
 

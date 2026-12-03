@@ -105,7 +105,7 @@ start, the previous one and its data come back.
 3. **Pair.** Choose *Pair with a code*. Home Assistant shows a code and a link to `/pair` on your server.
    Open it, sign in to Prusa Connect, check the code and approve *Home Assistant*. The flow continues on
    its own and keeps the token the server hands out. Home Assistant asks for the *operate* scope: reading,
-   plus the buttons and the temperature and speed numbers. You may approve only *read*; the sensors then
+   plus the buttons and the temperature, speed and flow numbers. You may approve only *read*; the sensors then
    work and the commands are refused. The code is valid for ten minutes.
 
    *Paste an API token* is the other way: create a credential in Prusa Connect under
@@ -138,7 +138,7 @@ history.
 | Device | Entities |
 |---|---|
 | Server (hub) | Device only: version and a link to the web app |
-| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target and print speed numbers |
+| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target, print speed and flow numbers |
 | Head `/tools/<n>` | Nozzle temperature, nozzle target (number, `0` switches the heater off), active, material (heads without a feeder), nozzle diameter, high-flow and hardened nozzle, print and heatbreak fan speed (diagnostic) |
 | Feeder (MMU) on a head | Feeder progress code and current operation (diagnostic) |
 | Feeder slot `/tools/<n>.<k>` | Material, active |

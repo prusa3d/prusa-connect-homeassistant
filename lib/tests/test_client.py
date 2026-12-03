@@ -110,13 +110,15 @@ async def test_value_argument_is_read_from_capabilities(make_client: Make, fake:
         await client.set_bed_temperature(klipper, 60)
 
 
-async def test_bed_and_speed(make_client: Make, fake: FakeServer) -> None:
+async def test_bed_speed_and_flow(make_client: Make, fake: FakeServer) -> None:
     core_one = Device.from_dict(load("device_coreone.json"))
     client = make_client()
     await client.set_bed_temperature(core_one, 60)
     await client.set_speed(core_one, 150)
-    assert fake.commands[-2][1]["args"] == {"bed_temperature": "60"}
-    assert fake.commands[-1][1]["args"] == {"speed": "150"}
+    await client.set_flow(core_one, 95)
+    assert fake.commands[-3][1]["args"] == {"bed_temperature": "60"}
+    assert fake.commands[-2][1]["args"] == {"speed": "150"}
+    assert fake.commands[-1][1]["args"] == {"flow": "95"}
 
 
 async def test_cameras_and_snapshot(make_client: Make, fake: FakeServer) -> None:

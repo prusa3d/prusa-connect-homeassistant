@@ -30,6 +30,7 @@ from .models import (
     VERB_PAUSE_PRINT,
     VERB_RESUME_PRINT,
     VERB_SET_BED_TEMPERATURE,
+    VERB_SET_FLOW,
     VERB_SET_NOZZLE_TEMPERATURE,
     VERB_SET_SPEED,
     VERB_STOP_PRINT,
@@ -348,6 +349,10 @@ class PrusaConnect:
     async def set_speed(self, device: Device, percent: float) -> CommandResult:
         name = _value_argument(device, VERB_SET_SPEED)
         return await self.command(device.id, VERB_SET_SPEED, {name: round(percent)})
+
+    async def set_flow(self, device: Device, percent: float) -> CommandResult:
+        name = _value_argument(device, VERB_SET_FLOW)
+        return await self.command(device.id, VERB_SET_FLOW, {name: round(percent)})
 
     # -- cameras -----------------------------------------------------------
 

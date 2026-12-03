@@ -60,6 +60,7 @@ async def test_single_head(hass: HomeAssistant, setup_integration: MockConfigEnt
     assert _state(hass, "number", CORE_ONE, "tool:0:nozzle_target_temperature") == "215.0"
     assert _state(hass, "number", CORE_ONE, "bed_target_temperature") == "60.0"
     assert _state(hass, "number", CORE_ONE, "speed") == "100.0"
+    assert _state(hass, "number", CORE_ONE, "flow") == "100.0"
     assert not _has(hass, "sensor", CORE_ONE, "tool:0:feeder_progress")
     state = hass.states.get(_entity_id(hass, "sensor", CORE_ONE, "state"))
     assert state is not None
