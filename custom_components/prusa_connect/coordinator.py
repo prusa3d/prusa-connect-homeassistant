@@ -149,7 +149,7 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
                 continue
             device = known.get(identifier)
             if device is None:
-                registry.async_update_device(entry.id, remove_config_entry_id=self.config_entry.entry_id)
+                registry.async_remove_device(entry.id)
             elif entry.sw_version != device.firmware or entry.name != device.name:
                 registry.async_update_device(entry.id, sw_version=device.firmware, name=device.name)
 
