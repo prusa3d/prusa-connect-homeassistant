@@ -34,6 +34,9 @@
     "number": {
       "speed": {
         "default": "mdi:speedometer"
+      },
+      "flow": {
+        "default": "mdi:printer-3d-nozzle"
       }
     },
     "sensor": {

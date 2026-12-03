@@ -183,6 +183,9 @@
       },
       "speed": {
         "name": "Rychlost tisku"
+      },
+      "flow": {
+        "name": "Průtok"
       }
     },
     "sensor": {

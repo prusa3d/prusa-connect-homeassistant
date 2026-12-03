@@ -27,6 +27,7 @@ VERB_STOP_PRINT = "core.command.stop_print"
 VERB_SET_NOZZLE_TEMPERATURE = "core.command.set_nozzle_temperature"
 VERB_SET_BED_TEMPERATURE = "core.command.set_bed_temperature"
 VERB_SET_SPEED = "core.command.set_speed"
+VERB_SET_FLOW = "core.command.set_flow"
 
 # The argument that names the head a per-tool verb addresses. Its value is the
 # 0-based head index, the same number as the head's tool id.
