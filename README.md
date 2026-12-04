@@ -138,11 +138,12 @@ history.
 | Device | Entities |
 |---|---|
 | Server (hub) | Device only: version and a link to the web app |
-| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target and print speed numbers |
+| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, last print (how the most recent print ended, with the last ten in a `history` attribute), print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target and print speed numbers |
 | Head `/tools/<n>` | Nozzle temperature, nozzle target (number, `0` switches the heater off), active, material (heads without a feeder), nozzle diameter, high-flow and hardened nozzle, print and heatbreak fan speed (diagnostic) |
 | Feeder (MMU) on a head | Feeder progress code and current operation (diagnostic) |
 | Feeder slot `/tools/<n>.<k>` | Material, active |
 | Camera | Still images from the server's snapshots; the live view is proxied when the camera offers one |
+| Print queue (with the [simple-queue](https://github.com/prusa3d/prusa-connect/tree/main/extensions/simple-queue) extension) | Queue (files waiting, with the next file, the file printing and the queue in attributes), *Print next* and *Set ready* buttons |
 
 Entities are created from what each printer reports, so an MK4S with an MMU gets slot entities, an XL gets
 one set per head, and a head switched off on the printer is left out (or becomes unavailable when it is
@@ -162,12 +163,29 @@ a reconnect, or when the server says the stream has a gap, everything is read ag
 not replayed. A full refresh also runs every five minutes as a safety net. When the server is unreachable,
 the entities become unavailable until it answers again.
 
+The print queue sends no events, so the queues are read every 30 seconds, and again when a print starts or
+ends. A file added in Prusa Connect shows in Home Assistant within that time.
+
+### Actions
+
+`prusa_connect.remove_from_queue` takes a waiting file off a printer's queue, and
+`prusa_connect.move_in_queue` puts it at a new `position` among the waiting files (`0` is the next to print).
+Both name the printer's *Queue* sensor and the file's `id`, which the sensor's `entries` attribute lists:
+
+```yaml
+action: prusa_connect.move_in_queue
+data:
+  entity_id: sensor.core_one_queue
+  entry: 0193b0aa-0000-7000-8000-000000000002
+  position: 0
+```
+
 ### Known limitations
 
 - A server whose address changes must be updated with *Reconfigure*. The entry is keyed by the server's id
   (`instance_id`), so the same server is never added twice, but discovery does not move the address on its own.
-- No services yet (printing a file, cancelling an object), no dialog events. The only update entity is
-  the one for a server that runs inside Home Assistant.
+- No actions yet for printing a file or cancelling an object, and no dialog events. Files are added to a
+  queue in Prusa Connect. The only update entity is the one for a server that runs inside Home Assistant.
 - The same printer added through the `prusalink` integration as well appears as a second device.
 
 ## Removal

@@ -27,23 +27,26 @@ def command[EntityT, **P](
     async def wrapper(entity: EntityT, /, *args: P.args, **kwargs: P.kwargs) -> None:
         try:
             await func(entity, *args, **kwargs)
-        except CommandRefusedError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="command_refused",
-                translation_placeholders={"reason": err.machine_reason or err.fault_code or ""},
-            ) from err
-        except (AuthenticationError, ForbiddenError) as err:
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="command_forbidden") from err
-        except UnsupportedError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="command_unsupported"
-            ) from err
         except PrusaConnectError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="command_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
+            raise command_error(err) from err
 
     return wrapper
+
+
+def command_error(err: PrusaConnectError) -> HomeAssistantError:
+    """The error a person reads for a command the server did not carry out."""
+    if isinstance(err, CommandRefusedError):
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="command_refused",
+            translation_placeholders={"reason": err.machine_reason or err.fault_code or ""},
+        )
+    if isinstance(err, (AuthenticationError, ForbiddenError)):
+        return HomeAssistantError(translation_domain=DOMAIN, translation_key="command_forbidden")
+    if isinstance(err, UnsupportedError):
+        return HomeAssistantError(translation_domain=DOMAIN, translation_key="command_unsupported")
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="command_failed",
+        translation_placeholders={"error": str(err)},
+    )

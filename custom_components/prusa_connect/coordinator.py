@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
@@ -20,6 +22,8 @@ from .const import (
     DEVICE_REFETCH_DELAY,
     DOMAIN,
     FALLBACK_REFRESH,
+    HISTORY_LENGTH,
+    QUEUE_REFRESH,
     STREAM_RESTART_DELAY,
 )
 from .library import (
@@ -34,9 +38,12 @@ from .library import (
     AuthenticationError,
     Camera,
     Device,
+    DeviceJob,
     DeviceStates,
     Event,
     ForbiddenError,
+    NotFoundError,
+    PrinterQueue,
     PrusaConnect,
     PrusaConnectError,
     StreamConnected,
@@ -54,10 +61,18 @@ _REFETCH_EVENTS = frozenset({EVENT_ARRIVED, EVENT_RECORD, EVENT_JOB_STARTED, EVE
 
 @dataclass
 class FleetData:
-    """What the coordinator holds: every device and camera the token sees."""
+    """What the coordinator holds: every device and camera the token sees.
+
+    ``history`` holds the ended prints of each printer whose history the server
+    answered, newest first. A printer is missing from it when the server keeps
+    no history it may read. ``queues`` holds each printer's print queue, and is
+    empty on a server without the simple-queue extension.
+    """
 
     devices: dict[str, Device] = field(default_factory=dict)
     cameras: dict[str, Camera] = field(default_factory=dict)
+    history: dict[str, list[DeviceJob]] = field(default_factory=dict)
+    queues: dict[str, PrinterQueue] = field(default_factory=dict)
 
 
 class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
@@ -88,6 +103,12 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
         self._push_unsub: CALLBACK_TYPE | None = None
         self._refetch_unsub: CALLBACK_TYPE | None = None
         self._refetch_ids: set[str] = set()
+        # Printers whose print just ended, so whose history is read again.
+        self._history_ids: set[str] = set()
+        # A print started or ended, so the queues are read again.
+        self._queues_wanted = False
+        # Whether the server answered the queues: only then are they polled.
+        self._queues_served = False
         self._full_refresh_wanted = False
         self._restart_unsub: CALLBACK_TYPE | None = None
         # Devices the stream mentions that the listing does not carry, such
@@ -115,6 +136,9 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
         try:
             devices = await self.client.devices()
             cameras = await self.client.cameras()
+            printers = [d.id for d in devices if d.kind == "printer"]
+            history = await self._async_read_history(printers)
+            queues = await self._async_read_queues()
         except AuthenticationError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except PrusaConnectError as err:
@@ -126,9 +150,81 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
         data = FleetData(
             devices={d.id: d for d in devices if d.kind == "printer"},
             cameras={c.name: c for c in cameras},
+            history=history,
+            queues=queues,
         )
         self._sync_device_registry(data)
         return data
+
+    async def _async_read_history(self, device_ids: Iterable[str]) -> dict[str, list[DeviceJob]]:
+        """Read the ended prints of these printers.
+
+        A history that cannot be read now keeps what was read before: it is a
+        record of past prints, so an older copy is still true. A server that
+        keeps no history, or none this token may read, leaves the printer out.
+
+        The printers are read one after another: each is one short request, and
+        a refresh that runs as one task finishes before the stream reads on.
+        """
+        previous = self.data.history if self.data else {}
+        history: dict[str, list[DeviceJob]] = {}
+        for device_id in device_ids:
+            try:
+                history[device_id] = await self.client.job_history(device_id, HISTORY_LENGTH)
+            except AuthenticationError:
+                raise
+            except PrusaConnectError as err:
+                _LOGGER.debug("Reading the print history of %s failed: %s", device_id, err)
+                if device_id in previous:
+                    history[device_id] = previous[device_id]
+        return history
+
+    # -- print queue -----------------------------------------------------
+
+    async def _async_read_queues(self) -> dict[str, PrinterQueue]:
+        """Read every printer's queue from the simple-queue extension.
+
+        A server without the extension, or one whose queues this token may not
+        read, has none. A read that fails otherwise keeps the queues read before.
+        """
+        try:
+            queues = await self.client.queues()
+        except AuthenticationError:
+            raise
+        except (NotFoundError, ForbiddenError):
+            self._queues_served = False
+            return {}
+        except PrusaConnectError as err:
+            _LOGGER.debug("Reading the print queues failed: %s", err)
+            return self.data.queues if self.data else {}
+        self._queues_served = True
+        return queues
+
+    @callback
+    def async_start_queue_polling(self) -> None:
+        """Read the queues every QUEUE_REFRESH while the entry is loaded."""
+        self.config_entry.async_on_unload(
+            async_track_time_interval(self.hass, self._async_poll_queues, QUEUE_REFRESH)
+        )
+
+    async def _async_poll_queues(self, _now: datetime | None = None) -> None:
+        # A server without the extension is asked again only by a full refresh.
+        if not self.last_update_success or not self._queues_served:
+            return
+        try:
+            queues = await self._async_read_queues()
+        except AuthenticationError:
+            self.config_entry.async_start_reauth(self.hass)
+            return
+        if queues != self.data.queues:
+            self.data.queues = queues
+            self.async_set_updated_data(self.data)
+
+    async def async_queue_action(self, action: Callable[[PrusaConnect], Awaitable[PrinterQueue]]) -> None:
+        """Run an action on a printer's queue and show the queue it answers with."""
+        queue = await action(self.client)
+        self.data.queues[queue.device_id] = queue
+        self.async_set_updated_data(self.data)
 
     # -- device registry -------------------------------------------------
 
@@ -228,6 +324,10 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
             self._schedule_push()
         elif event.type in _REFETCH_EVENTS:
             self._refetch_ids.add(device_id)
+            if event.type == EVENT_JOB_SETTLED:
+                self._history_ids.add(device_id)
+            if event.type in (EVENT_JOB_STARTED, EVENT_JOB_SETTLED):
+                self._queues_wanted = True
             self._schedule_refetch()
 
     @callback
@@ -264,6 +364,9 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
 
     async def _async_refetch(self) -> None:
         ids, self._refetch_ids = self._refetch_ids, set()
+        # A full refresh below reads every history, so these are dropped with it.
+        history_ids, self._history_ids = self._history_ids, set()
+        queues_wanted, self._queues_wanted = self._queues_wanted, False
         if self._full_refresh_wanted:
             self._full_refresh_wanted = False
             await self.async_refresh()
@@ -288,6 +391,14 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
                 await self.async_refresh()
                 return
             self.data.devices[result.id] = result
+        try:
+            if history_ids:
+                self.data.history.update(await self._async_read_history(history_ids))
+            if queues_wanted and self._queues_served:
+                self.data.queues = await self._async_read_queues()
+        except AuthenticationError:
+            self.config_entry.async_start_reauth(self.hass)
+            return
         self.async_set_updated_data(self.data)
 
     async def async_shutdown(self) -> None:

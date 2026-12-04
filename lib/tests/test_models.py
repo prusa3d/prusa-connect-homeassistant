@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from prusa_connect import Device, DeviceStates, ToolTree, parse_tool_id
+from prusa_connect import Device, DeviceJob, DeviceStates, PrinterQueue, ToolTree, parse_tool_id
 from prusa_connect.models import Event
 
 from .conftest import load
@@ -156,3 +156,28 @@ def test_event_accessors() -> None:
     assert other.device_id == "d"
     assert other.time is None
     assert Event(type="x", envelope={"data": []}).data == {}
+
+
+def test_device_job() -> None:
+    jobs = [DeviceJob.from_dict(item) for item in load("job_history.json")["items"]]
+    # A print with no display name is called by its file.
+    assert jobs[2].name == "vase.bgcode"
+    assert jobs[2].outcome == "failed"
+    running = DeviceJob.from_dict(
+        {"path": "/usb/a.bgcode", "started": "2026-11-30T14:02:11Z", "progress": "x"}
+    )
+    assert running.ended is None
+    assert running.outcome is None
+    assert running.progress is None
+    assert running.duration is None
+
+
+def test_printer_queue_from_a_sparse_answer() -> None:
+    queue = PrinterQueue.from_dict({"device_id": "d", "printer": None, "entries": [{"id": "e"}, "x"]})
+    assert queue.device_id == "d"
+    assert not queue.may_change
+    assert not queue.can_be_ready
+    assert len(queue.entries) == 1
+    assert queue.active is None
+    assert queue.waiting == ()
+    assert queue.entries[0].added_at is None
