@@ -351,6 +351,24 @@
     }
   },
   "services": {
+    "move_in_queue": {
+      "name": "Přesunout ve frontě",
+      "description": "Přesune čekající soubor na nové místo mezi čekajícími soubory tiskové fronty tiskárny.",
+      "fields": {
+        "entity_id": {
+          "name": "Fronta",
+          "description": "Senzor Fronta tiskárny."
+        },
+        "entry": {
+          "name": "Soubor",
+          "description": "ID souboru ve frontě, jak ho uvádí seznam entries senzoru Fronta."
+        },
+        "position": {
+          "name": "Pozice",
+          "description": "Nové místo mezi čekajícími soubory: 0 je další na řadě, místo za koncem je konec."
+        }
+      }
+    },
     "remove_from_queue": {
       "name": "Odebrat z fronty",
       "description": "Odebere čekající soubor z tiskové fronty tiskárny.",

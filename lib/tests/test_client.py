@@ -147,10 +147,12 @@ async def test_queues(make_client: Make, fake: FakeServer) -> None:
     entry = core.waiting[0].id
     assert (await client.queue_start(CORE_ONE)).device_id == CORE_ONE
     await client.queue_set_ready(CORE_ONE)
+    await client.queue_move(CORE_ONE, entry, 1)
     await client.queue_remove(CORE_ONE, entry)
     assert fake.queue_requests == [
         ("POST", f"/printers/{CORE_ONE}/start", None),
         ("POST", f"/printers/{CORE_ONE}/ready", {"ready": True}),
+        ("POST", f"/printers/{CORE_ONE}/entries/{entry}/move", {"position": 1}),
         ("DELETE", f"/printers/{CORE_ONE}/entries/{entry}", None),
     ]
     fake.queue_installed = False

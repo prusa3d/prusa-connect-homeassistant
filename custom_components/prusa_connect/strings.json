@@ -351,6 +351,24 @@
     }
   },
   "services": {
+    "move_in_queue": {
+      "name": "Move in queue",
+      "description": "Puts a waiting file at a new place among the waiting files of a printer's print queue.",
+      "fields": {
+        "entity_id": {
+          "name": "Queue",
+          "description": "The printer's Queue sensor."
+        },
+        "entry": {
+          "name": "File",
+          "description": "The id of the file on the queue, as the Queue sensor's entries list it."
+        },
+        "position": {
+          "name": "Position",
+          "description": "The new place among the waiting files: 0 is the next to print, and a place past the end is the end."
+        }
+      }
+    },
     "remove_from_queue": {
       "name": "Remove from queue",
       "description": "Takes a waiting file off a printer's print queue.",

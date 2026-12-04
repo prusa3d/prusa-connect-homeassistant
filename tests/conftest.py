@@ -197,6 +197,14 @@ class FakeClient(PrusaConnect):
         self.queues_data[device_id]["printer"]["ready"] = ready
         return self._queue_answer(device_id, "ready", device_id, ready)
 
+    async def queue_move(self, device_id: str, entry_id: str, position: int) -> PrinterQueue:
+        queue = self.queues_data[device_id]
+        entry = next(e for e in queue["entries"] if e["id"] == entry_id)
+        waiting = [e for e in queue["entries"] if e["state"] == "waiting" and e is not entry]
+        waiting.insert(position, entry)
+        queue["entries"] = [e for e in queue["entries"] if e["state"] != "waiting"] + waiting
+        return self._queue_answer(device_id, "move", device_id, entry_id, str(position))
+
     async def queue_remove(self, device_id: str, entry_id: str) -> PrinterQueue:
         queue = self.queues_data[device_id]
         queue["entries"] = [e for e in queue["entries"] if e["id"] != entry_id]

@@ -115,6 +115,19 @@ async def test_remove_from_queue(
         )
 
 
+async def test_move_in_queue(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, mock_client: FakeClient
+) -> None:
+    queue = _entity_id(hass, "sensor", CORE_ONE, "queue")
+    await hass.services.async_call(
+        DOMAIN, "move_in_queue", {ATTR_ENTITY_ID: queue, "entry": WAITING, "position": 1}, blocking=True
+    )
+    assert mock_client.queue_calls == [("move", CORE_ONE, WAITING, "1")]
+    state = _state(hass, "sensor", CORE_ONE, "queue")
+    assert state.attributes["next"] == "clip.bgcode"
+    assert [e["id"] for e in state.attributes["entries"]][2] == WAITING
+
+
 async def test_server_without_the_queue(
     hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: FakeClient
 ) -> None:

@@ -168,14 +168,16 @@ ends. A file added in Prusa Connect shows in Home Assistant within that time.
 
 ### Actions
 
-`prusa_connect.remove_from_queue` takes a waiting file off a printer's queue. It names the printer's *Queue*
-sensor and the file's `id`, which the sensor's `entries` attribute lists:
+`prusa_connect.remove_from_queue` takes a waiting file off a printer's queue, and
+`prusa_connect.move_in_queue` puts it at a new `position` among the waiting files (`0` is the next to print).
+Both name the printer's *Queue* sensor and the file's `id`, which the sensor's `entries` attribute lists:
 
 ```yaml
-action: prusa_connect.remove_from_queue
+action: prusa_connect.move_in_queue
 data:
   entity_id: sensor.core_one_queue
   entry: 0193b0aa-0000-7000-8000-000000000002
+  position: 0
 ```
 
 ### Known limitations

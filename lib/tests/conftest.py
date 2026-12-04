@@ -53,6 +53,7 @@ class FakeServer:
         app.router.add_post(f"{queue}/printers/{{id}}/start", self.queue_action)
         app.router.add_post(f"{queue}/printers/{{id}}/ready", self.queue_action)
         app.router.add_delete(f"{queue}/printers/{{id}}/entries/{{entry}}", self.queue_action)
+        app.router.add_post(f"{queue}/printers/{{id}}/entries/{{entry}}/move", self.queue_action)
         app.router.add_post("/api/v1/devices/{id}/commands", self.command)
         app.router.add_get("/api/v1/cameras", self.cameras)
         app.router.add_get("/api/v1/cameras/{name}/snapshot", self.snapshot)
@@ -141,7 +142,7 @@ class FakeServer:
         if not self._authorized(request):
             return self._problem(401, "core.auth/TOKEN_INVALID")
         body = await request.json() if request.can_read_body else None
-        self.queue_requests.append((request.method, request.path.rsplit("/simple-queue", 1)[1], body))
+        self.queue_requests.append((request.method, request.path.split(".simple-queue", 1)[1], body))
         for queue in load("queues.json")["queues"]:
             if queue["device_id"] == request.match_info["id"]:
                 return web.json_response(queue)

@@ -317,6 +317,15 @@ class PrusaConnect:
         data = await self._json("POST", f"{QUEUE_API}/printers/{device_id}/ready", body={"ready": ready})
         return PrinterQueue.from_dict(data)
 
+    async def queue_move(self, device_id: str, entry_id: str, position: int) -> PrinterQueue:
+        """Put a waiting file at a new place among the waiting files, ``0`` being the next.
+
+        A place past the end is the end.
+        """
+        path = f"{QUEUE_API}/printers/{device_id}/entries/{entry_id}/move"
+        data = await self._json("POST", path, body={"position": position})
+        return PrinterQueue.from_dict(data)
+
     async def queue_remove(self, device_id: str, entry_id: str) -> PrinterQueue:
         """Take a waiting file off a printer's queue."""
         data = await self._json("DELETE", f"{QUEUE_API}/printers/{device_id}/entries/{entry_id}")
