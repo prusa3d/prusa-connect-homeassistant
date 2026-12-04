@@ -71,6 +71,15 @@ def _str(value: Any) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _datetime(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def parse_tool_id(tool_id: str) -> tuple[int, int | None] | None:
     """Split a tool id such as ``0`` or ``0.2`` into head and slot.
 
@@ -397,6 +406,51 @@ class JobSummary:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class DeviceJob:
+    """One print the server recorded on a device, as its job history lists it.
+
+    ``ended`` and ``outcome`` are absent while the print runs. ``outcome`` is
+    one of ``finished``, ``failed``, ``cancelled`` and ``unknown``.
+    """
+
+    id: str
+    device_id: str
+    path: str
+    display_name: str
+    state: str
+    progress: float | None
+    started: datetime | None
+    ended: datetime | None
+    outcome: str | None
+
+    @property
+    def name(self) -> str:
+        """The name the machine shows for the file, or the file's own name."""
+        return self.display_name or self.path.rsplit("/", 1)[-1]
+
+    @property
+    def duration(self) -> float | None:
+        """How long the print ran, in seconds, once it has ended."""
+        if self.started is None or self.ended is None:
+            return None
+        return (self.ended - self.started).total_seconds()
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> DeviceJob:
+        return cls(
+            id=str(data.get("id", "")),
+            device_id=str(data.get("device_id", "")),
+            path=str(data.get("path", "")),
+            display_name=str(data.get("display_name", "")),
+            state=str(data.get("state", "")),
+            progress=_float(data.get("progress")),
+            started=_datetime(data.get("started")),
+            ended=_datetime(data.get("ended")),
+            outcome=_str(data.get("outcome")),
+        )
+
+
 @dataclass(slots=True)
 class Device:
     """One device record, with its state tree kept current by the caller.
@@ -690,13 +744,7 @@ class Event:
 
     @property
     def time(self) -> datetime | None:
-        raw = _str(self.envelope.get("time"))
-        if raw is None:
-            return None
-        try:
-            return datetime.fromisoformat(raw)
-        except ValueError:
-            return None
+        return _datetime(self.envelope.get("time"))
 
 
 @dataclass(frozen=True, slots=True)

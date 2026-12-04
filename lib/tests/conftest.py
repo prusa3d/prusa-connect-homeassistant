@@ -28,6 +28,7 @@ class FakeServer:
     def __init__(self) -> None:
         self.devices: list[dict[str, Any]] = load("devices.json")["items"]
         self.commands: list[tuple[str, dict[str, Any]]] = []
+        self.history_requests: list[tuple[str, dict[str, str]]] = []
         self.command_answer: dict[str, Any] = {"ok": True, "command_id": "cmd-1"}
         self.event_bodies: list[str | int] = []
         self.event_requests: list[dict[str, str]] = []
@@ -44,6 +45,7 @@ class FakeServer:
         app.router.add_get("/api/v1/setup", self.setup)
         app.router.add_get("/api/v1/devices", self.list_devices)
         app.router.add_get("/api/v1/devices/{id}", self.get_device)
+        app.router.add_get("/api/v1/devices/{id}/jobs/history", self.job_history)
         app.router.add_post("/api/v1/devices/{id}/commands", self.command)
         app.router.add_get("/api/v1/cameras", self.cameras)
         app.router.add_get("/api/v1/cameras/{name}/snapshot", self.snapshot)
@@ -112,6 +114,14 @@ class FakeServer:
             if device["id"] == request.match_info["id"]:
                 return web.json_response(device)
         return self._problem(404, "core.devices/NOT_FOUND")
+
+    async def job_history(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return self._problem(401, "core.auth/TOKEN_INVALID")
+        self.history_requests.append((request.match_info["id"], dict(request.query)))
+        data = load("job_history.json")
+        data["items"] = [i for i in data["items"] if i["device_id"] == request.match_info["id"]]
+        return web.json_response(data)
 
     async def command(self, request: web.Request) -> web.Response:
         if not self._authorized(request):

@@ -119,6 +119,17 @@ async def test_bed_and_speed(make_client: Make, fake: FakeServer) -> None:
     assert fake.commands[-1][1]["args"] == {"speed": "150"}
 
 
+async def test_job_history(make_client: Make, fake: FakeServer) -> None:
+    history = await make_client().job_history(CORE_ONE, limit=5)
+    assert fake.history_requests == [(CORE_ONE, {"limit": "5"})]
+    assert [job.outcome for job in history] == ["finished", "cancelled", "failed"]
+    newest = history[0]
+    assert newest.name == "tangle.bgcode"
+    assert newest.progress == 100
+    assert newest.duration == 2 * 3600 + 45 * 60 + 30
+    assert await make_client().job_history(XL) == []
+
+
 async def test_cameras_and_snapshot(make_client: Make, fake: FakeServer) -> None:
     client = make_client()
     cameras = await client.cameras()

@@ -22,6 +22,7 @@ from custom_components.prusa_connect.library import (
     Camera,
     CommandResult,
     Device,
+    DeviceJob,
     DeviceStates,
     Health,
     PrusaConnect,
@@ -83,6 +84,11 @@ class FakeClient(PrusaConnect):
             record = load(name)
             self.records[record["id"]] = record
         self.cameras_data = load("cameras.json")["items"]
+        self.histories: dict[str, list[dict[str, Any]]] = {}
+        for item in load("job_history.json")["items"]:
+            self.histories.setdefault(item["device_id"], []).append(item)
+        self.history_error: Exception | None = None
+        self.history_calls: list[str] = []
         self.commands: list[tuple[str, str, dict[str, Any]]] = []
         self.command_error: Exception | None = None
         self.error: Exception | None = None
@@ -153,6 +159,14 @@ class FakeClient(PrusaConnect):
         if self.error:
             raise self.error
         return Device.from_dict(copy.deepcopy(self.records[device_id]))
+
+    async def job_history(self, device_id: str, limit: int = 10) -> list[DeviceJob]:
+        self.history_calls.append(device_id)
+        if self.error:
+            raise self.error
+        if self.history_error:
+            raise self.history_error
+        return [DeviceJob.from_dict(item) for item in self.histories.get(device_id, [])[:limit]]
 
     async def cameras(self, device_id: str | None = None) -> list[Camera]:
         if self.error:
