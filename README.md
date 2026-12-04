@@ -138,7 +138,7 @@ history.
 | Device | Entities |
 |---|---|
 | Server (hub) | Device only: version and a link to the web app |
-| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target and print speed numbers |
+| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, last print (how the most recent print ended, with the last ten in a `history` attribute), print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target and print speed numbers |
 | Head `/tools/<n>` | Nozzle temperature, nozzle target (number, `0` switches the heater off), active, material (heads without a feeder), nozzle diameter, high-flow and hardened nozzle, print and heatbreak fan speed (diagnostic) |
 | Feeder (MMU) on a head | Feeder progress code and current operation (diagnostic) |
 | Feeder slot `/tools/<n>.<k>` | Material, active |

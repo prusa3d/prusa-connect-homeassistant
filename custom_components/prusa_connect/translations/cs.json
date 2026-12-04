@@ -211,6 +211,38 @@
           }
         }
       },
+      "last_print": {
+        "name": "Poslední tisk",
+        "state": {
+          "finished": "Dokončeno",
+          "failed": "Selhalo",
+          "cancelled": "Zrušeno",
+          "unknown": "Neznámé"
+        },
+        "state_attributes": {
+          "file": {
+            "name": "Soubor"
+          },
+          "outcome": {
+            "name": "Výsledek"
+          },
+          "progress": {
+            "name": "Průběh"
+          },
+          "started": {
+            "name": "Začátek"
+          },
+          "ended": {
+            "name": "Konec"
+          },
+          "duration": {
+            "name": "Doba trvání"
+          },
+          "history": {
+            "name": "Historie"
+          }
+        }
+      },
       "progress": {
         "name": "Průběh"
       },

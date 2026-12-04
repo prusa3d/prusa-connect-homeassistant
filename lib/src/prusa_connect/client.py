@@ -38,6 +38,7 @@ from .models import (
     Camera,
     CommandResult,
     Device,
+    DeviceJob,
     DeviceStates,
     Event,
     Health,
@@ -281,6 +282,16 @@ class PrusaConnect:
     async def device(self, device_id: str) -> Device:
         """One device record."""
         return Device.from_dict(await self._json("GET", f"{API}/devices/{device_id}"))
+
+    async def job_history(self, device_id: str, limit: int = 10) -> list[DeviceJob]:
+        """The most recent prints that ended on a device, newest first.
+
+        One page of at most ``limit`` prints; the server caps a larger value.
+        """
+        data = await self._json(
+            "GET", f"{API}/devices/{device_id}/jobs/history", params={"limit": str(limit)}
+        )
+        return [DeviceJob.from_dict(item) for item in data.get("items") or []]
 
     # -- commands ----------------------------------------------------------
 

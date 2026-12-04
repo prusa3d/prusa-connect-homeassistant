@@ -35,9 +35,12 @@ from .entity import (
     enabled_heads,
     enabled_slots,
 )
-from .library import Device, Tool
+from .library import Device, DeviceJob, Tool
 
 PARALLEL_UPDATES = 0
+
+# How a print can end, as the server records it.
+JOB_OUTCOMES = ("finished", "failed", "cancelled", "unknown")
 
 
 def _job_value[T](getter: Callable[[Device], T | None]) -> Callable[[Device], T | None]:
@@ -211,6 +214,8 @@ SLOT_SENSORS: tuple[ToolSensorDescription, ...] = (
 
 def _entities(coordinator: PrusaConnectCoordinator, device: Device) -> Iterator[Entity]:
     yield PrinterStateSensor(coordinator, device)
+    if device.id in coordinator.data.history:
+        yield LastPrintSensor(coordinator, device)
     for description in PRINTER_SENSORS:
         if description.exists_fn(device):
             yield PrinterSensor(coordinator, device, description)
@@ -308,3 +313,55 @@ class PrinterStateSensor(PrusaConnectEntity, SensorEntity):
             "build_volume_y": volume.y_mm,
             "build_volume_z": volume.z_mm,
         }
+
+
+def _job_attributes(job: DeviceJob) -> dict[str, Any]:
+    duration = job.duration
+    return {
+        "file": job.name,
+        "outcome": job.outcome,
+        "progress": job.progress,
+        "started": job.started.isoformat() if job.started else None,
+        "ended": job.ended.isoformat() if job.ended else None,
+        "duration": round(duration) if duration is not None else None,
+    }
+
+
+class LastPrintSensor(PrusaConnectEntity, SensorEntity):
+    """How the most recent print that ended went, with the prints before it.
+
+    The ``history`` attribute lists the recent prints, newest first, and is
+    left out of the recorder: the server keeps the history itself.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_translation_key = "last_print"
+    _unrecorded_attributes = frozenset({"history"})
+
+    def __init__(self, coordinator: PrusaConnectCoordinator, device: Device) -> None:
+        super().__init__(coordinator, device, "last_print")
+        self._attr_options = list(JOB_OUTCOMES)
+
+    @property
+    def available(self) -> bool:
+        # A record of past prints holds while the printer is away.
+        return self.coordinator.last_update_success and self.device is not None
+
+    @property
+    def _history(self) -> list[DeviceJob]:
+        return self.coordinator.data.history.get(self.device_id, [])
+
+    @property
+    def native_value(self) -> str | None:
+        history = self._history
+        if not history:
+            return None
+        outcome = history[0].outcome
+        return outcome if outcome in JOB_OUTCOMES else "unknown"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        history = self._history
+        if not history:
+            return None
+        return {**_job_attributes(history[0]), "history": [_job_attributes(job) for job in history]}

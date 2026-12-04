@@ -40,6 +40,9 @@
       "state": {
         "default": "mdi:printer-3d"
       },
+      "last_print": {
+        "default": "mdi:history"
+      },
       "progress": {
         "default": "mdi:progress-clock"
       },

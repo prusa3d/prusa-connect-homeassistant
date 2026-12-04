@@ -211,6 +211,38 @@
           }
         }
       },
+      "last_print": {
+        "name": "Last print",
+        "state": {
+          "finished": "Finished",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "unknown": "Unknown"
+        },
+        "state_attributes": {
+          "file": {
+            "name": "File"
+          },
+          "outcome": {
+            "name": "Outcome"
+          },
+          "progress": {
+            "name": "Progress"
+          },
+          "started": {
+            "name": "Started"
+          },
+          "ended": {
+            "name": "Ended"
+          },
+          "duration": {
+            "name": "Duration"
+          },
+          "history": {
+            "name": "History"
+          }
+        }
+      },
       "progress": {
         "name": "Progress"
       },

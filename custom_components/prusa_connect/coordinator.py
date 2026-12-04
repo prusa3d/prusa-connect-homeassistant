@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from homeassistant.config_entries import ConfigEntry
@@ -20,6 +21,7 @@ from .const import (
     DEVICE_REFETCH_DELAY,
     DOMAIN,
     FALLBACK_REFRESH,
+    HISTORY_LENGTH,
     STREAM_RESTART_DELAY,
 )
 from .library import (
@@ -34,6 +36,7 @@ from .library import (
     AuthenticationError,
     Camera,
     Device,
+    DeviceJob,
     DeviceStates,
     Event,
     ForbiddenError,
@@ -54,10 +57,16 @@ _REFETCH_EVENTS = frozenset({EVENT_ARRIVED, EVENT_RECORD, EVENT_JOB_STARTED, EVE
 
 @dataclass
 class FleetData:
-    """What the coordinator holds: every device and camera the token sees."""
+    """What the coordinator holds: every device and camera the token sees.
+
+    ``history`` holds the ended prints of each printer whose history the server
+    answered, newest first. A printer is missing from it when the server keeps
+    no history it may read.
+    """
 
     devices: dict[str, Device] = field(default_factory=dict)
     cameras: dict[str, Camera] = field(default_factory=dict)
+    history: dict[str, list[DeviceJob]] = field(default_factory=dict)
 
 
 class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
@@ -88,6 +97,8 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
         self._push_unsub: CALLBACK_TYPE | None = None
         self._refetch_unsub: CALLBACK_TYPE | None = None
         self._refetch_ids: set[str] = set()
+        # Printers whose print just ended, so whose history is read again.
+        self._history_ids: set[str] = set()
         self._full_refresh_wanted = False
         self._restart_unsub: CALLBACK_TYPE | None = None
         # Devices the stream mentions that the listing does not carry, such
@@ -115,6 +126,8 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
         try:
             devices = await self.client.devices()
             cameras = await self.client.cameras()
+            printers = [d.id for d in devices if d.kind == "printer"]
+            history = await self._async_read_history(printers)
         except AuthenticationError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except PrusaConnectError as err:
@@ -126,9 +139,33 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
         data = FleetData(
             devices={d.id: d for d in devices if d.kind == "printer"},
             cameras={c.name: c for c in cameras},
+            history=history,
         )
         self._sync_device_registry(data)
         return data
+
+    async def _async_read_history(self, device_ids: Iterable[str]) -> dict[str, list[DeviceJob]]:
+        """Read the ended prints of these printers.
+
+        A history that cannot be read now keeps what was read before: it is a
+        record of past prints, so an older copy is still true. A server that
+        keeps no history, or none this token may read, leaves the printer out.
+
+        The printers are read one after another: each is one short request, and
+        a refresh that runs as one task finishes before the stream reads on.
+        """
+        previous = self.data.history if self.data else {}
+        history: dict[str, list[DeviceJob]] = {}
+        for device_id in device_ids:
+            try:
+                history[device_id] = await self.client.job_history(device_id, HISTORY_LENGTH)
+            except AuthenticationError:
+                raise
+            except PrusaConnectError as err:
+                _LOGGER.debug("Reading the print history of %s failed: %s", device_id, err)
+                if device_id in previous:
+                    history[device_id] = previous[device_id]
+        return history
 
     # -- device registry -------------------------------------------------
 
@@ -228,6 +265,8 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
             self._schedule_push()
         elif event.type in _REFETCH_EVENTS:
             self._refetch_ids.add(device_id)
+            if event.type == EVENT_JOB_SETTLED:
+                self._history_ids.add(device_id)
             self._schedule_refetch()
 
     @callback
@@ -264,6 +303,8 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
 
     async def _async_refetch(self) -> None:
         ids, self._refetch_ids = self._refetch_ids, set()
+        # A full refresh below reads every history, so these are dropped with it.
+        history_ids, self._history_ids = self._history_ids, set()
         if self._full_refresh_wanted:
             self._full_refresh_wanted = False
             await self.async_refresh()
@@ -288,6 +329,12 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
                 await self.async_refresh()
                 return
             self.data.devices[result.id] = result
+        if history_ids:
+            try:
+                self.data.history.update(await self._async_read_history(history_ids))
+            except AuthenticationError:
+                self.config_entry.async_start_reauth(self.hass)
+                return
         self.async_set_updated_data(self.data)
 
     async def async_shutdown(self) -> None:
