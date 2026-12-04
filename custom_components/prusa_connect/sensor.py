@@ -35,7 +35,7 @@ from .entity import (
     enabled_heads,
     enabled_slots,
 )
-from .library import Device, DeviceJob, Tool
+from .library import Device, DeviceJob, PrinterQueue, QueueEntry, Tool
 
 PARALLEL_UPDATES = 0
 
@@ -216,6 +216,8 @@ def _entities(coordinator: PrusaConnectCoordinator, device: Device) -> Iterator[
     yield PrinterStateSensor(coordinator, device)
     if device.id in coordinator.data.history:
         yield LastPrintSensor(coordinator, device)
+    if device.id in coordinator.data.queues:
+        yield QueueSensor(coordinator, device)
     for description in PRINTER_SENSORS:
         if description.exists_fn(device):
             yield PrinterSensor(coordinator, device, description)
@@ -365,3 +367,58 @@ class LastPrintSensor(PrusaConnectEntity, SensorEntity):
         if not history:
             return None
         return {**_job_attributes(history[0]), "history": [_job_attributes(job) for job in history]}
+
+
+def _entry_attributes(entry: QueueEntry) -> dict[str, Any]:
+    return {
+        "id": entry.id,
+        "file": entry.name,
+        "state": entry.state,
+        "note": entry.note,
+        "added": entry.added_at.isoformat() if entry.added_at else None,
+        "estimated": entry.estimated_seconds,
+        "material": entry.material,
+    }
+
+
+class QueueSensor(PrusaConnectEntity, SensorEntity):
+    """How many files wait on the printer's print queue, with the queue itself.
+
+    The ``entries`` attribute lists the file on its way or printing first, then
+    the waiting files in the order they print, and is left out of the recorder.
+    """
+
+    _attr_translation_key = "queue"
+    _unrecorded_attributes = frozenset({"entries"})
+
+    def __init__(self, coordinator: PrusaConnectCoordinator, device: Device) -> None:
+        super().__init__(coordinator, device, "queue")
+
+    @property
+    def available(self) -> bool:
+        # The queue is kept on the server while the printer is away.
+        return self.coordinator.last_update_success and self._queue is not None
+
+    @property
+    def _queue(self) -> PrinterQueue | None:
+        return self.coordinator.data.queues.get(self.device_id)
+
+    @property
+    def native_value(self) -> int | None:
+        queue = self._queue
+        return len(queue.waiting) if queue else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        queue = self._queue
+        if queue is None:
+            return None
+        active, waiting = queue.active, queue.waiting
+        shown = (active, *waiting) if active else waiting
+        return {
+            "next": waiting[0].name if waiting else None,
+            "printing": active.name if active else None,
+            "ready": queue.ready,
+            "starts_alone": queue.starts_alone,
+            "entries": [_entry_attributes(entry) for entry in shown],
+        }

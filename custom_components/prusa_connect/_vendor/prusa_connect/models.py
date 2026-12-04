@@ -762,3 +762,77 @@ class StreamConnected:
 def devices_by_id(devices: Iterable[Device]) -> dict[str, Device]:
     """Index devices by id."""
     return {d.id: d for d in devices}
+
+
+# The namespace Prusa Connect serves the simple-queue extension under, the one
+# it derives from the module path github.com/prusa3d/simple-queue.
+SIMPLE_QUEUE = "com.github.aux.prusa3d.simple-queue"
+
+# The states of a file on a queue. A waiting file has not left for the printer.
+QUEUE_WAITING = "waiting"
+QUEUE_ACTIVE = frozenset({"sending", "printing"})
+
+
+@dataclass(frozen=True, slots=True)
+class QueueEntry:
+    """One file on a printer's queue."""
+
+    id: str
+    name: str
+    path: str
+    state: str
+    added_at: datetime | None
+    note: str | None
+    estimated_seconds: int | None
+    material: str | None
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> QueueEntry:
+        return cls(
+            id=str(data.get("id", "")),
+            name=str(data.get("name", "")),
+            path=str(data.get("path", "")),
+            state=str(data.get("state", "")),
+            added_at=_datetime(data.get("added_at")),
+            note=_str(data.get("note")),
+            estimated_seconds=_int(data.get("estimated_seconds")),
+            material=_str(data.get("material")),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PrinterQueue:
+    """A printer's queue as the simple-queue extension serves it."""
+
+    device_id: str
+    entries: tuple[QueueEntry, ...]
+    may_change: bool
+    starts_alone: bool
+    can_be_ready: bool
+    ready: bool
+    free: bool
+
+    @property
+    def waiting(self) -> tuple[QueueEntry, ...]:
+        """The files that wait, in the order they print."""
+        return tuple(e for e in self.entries if e.state == QUEUE_WAITING)
+
+    @property
+    def active(self) -> QueueEntry | None:
+        """The file from the queue on its way to the printer or printing."""
+        return next((e for e in self.entries if e.state in QUEUE_ACTIVE), None)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> PrinterQueue:
+        printer = data.get("printer")
+        printer = printer if isinstance(printer, Mapping) else {}
+        entries = [e for e in data.get("entries") or () if isinstance(e, Mapping)]
+        return cls(
+            device_id=str(data.get("device_id", "")),
+            entries=tuple(QueueEntry.from_dict(e) for e in entries),
+            may_change=data.get("may_change") is True,
+            starts_alone=data.get("starts_alone") is True,
+            can_be_ready=printer.get("can_be_ready") is True,
+            ready=printer.get("ready") is True,
+            free=printer.get("free") is True,
+        )

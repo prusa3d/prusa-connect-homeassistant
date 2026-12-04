@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from prusa_connect import Device, DeviceJob, DeviceStates, ToolTree, parse_tool_id
+from prusa_connect import Device, DeviceJob, DeviceStates, PrinterQueue, ToolTree, parse_tool_id
 from prusa_connect.models import Event
 
 from .conftest import load
@@ -170,3 +170,14 @@ def test_device_job() -> None:
     assert running.outcome is None
     assert running.progress is None
     assert running.duration is None
+
+
+def test_printer_queue_from_a_sparse_answer() -> None:
+    queue = PrinterQueue.from_dict({"device_id": "d", "printer": None, "entries": [{"id": "e"}, "x"]})
+    assert queue.device_id == "d"
+    assert not queue.may_change
+    assert not queue.can_be_ready
+    assert len(queue.entries) == 1
+    assert queue.active is None
+    assert queue.waiting == ()
+    assert queue.entries[0].added_at is None

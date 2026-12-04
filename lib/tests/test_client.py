@@ -130,6 +130,34 @@ async def test_job_history(make_client: Make, fake: FakeServer) -> None:
     assert await make_client().job_history(XL) == []
 
 
+async def test_queues(make_client: Make, fake: FakeServer) -> None:
+    client = make_client()
+    queues = await client.queues()
+    assert set(queues) == {CORE_ONE, XL}
+    core = queues[CORE_ONE]
+    assert core.active is not None
+    assert core.active.name == "tangle.bgcode"
+    assert [e.name for e in core.waiting] == ["bracket_0.4n_PETG.bgcode", "clip.bgcode"]
+    assert core.waiting[1].note == "send_failed"
+    assert core.may_change
+    assert core.can_be_ready
+    assert not core.free
+    assert queues[XL].starts_alone
+    assert queues[XL].waiting == ()
+    entry = core.waiting[0].id
+    assert (await client.queue_start(CORE_ONE)).device_id == CORE_ONE
+    await client.queue_set_ready(CORE_ONE)
+    await client.queue_remove(CORE_ONE, entry)
+    assert fake.queue_requests == [
+        ("POST", f"/printers/{CORE_ONE}/start", None),
+        ("POST", f"/printers/{CORE_ONE}/ready", {"ready": True}),
+        ("DELETE", f"/printers/{CORE_ONE}/entries/{entry}", None),
+    ]
+    fake.queue_installed = False
+    with pytest.raises(NotFoundError):
+        await client.queues()
+
+
 async def test_cameras_and_snapshot(make_client: Make, fake: FakeServer) -> None:
     client = make_client()
     cameras = await client.cameras()

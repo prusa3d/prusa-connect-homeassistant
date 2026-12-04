@@ -1,0 +1,13 @@
+remove_from_queue:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: prusa_connect
+          domain: sensor
+    entry:
+      required: true
+      example: "0193b0aa-0000-7000-8000-000000000002"
+      selector:
+        text:

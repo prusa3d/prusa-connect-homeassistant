@@ -29,6 +29,12 @@
       },
       "stop": {
         "default": "mdi:stop"
+      },
+      "queue_start": {
+        "default": "mdi:play-box-multiple-outline"
+      },
+      "queue_ready": {
+        "default": "mdi:checkbox-marked-circle-outline"
       }
     },
     "number": {
@@ -87,7 +93,15 @@
       },
       "axis_z": {
         "default": "mdi:axis-z-arrow"
+      },
+      "queue": {
+        "default": "mdi:tray-full"
       }
+    }
+  },
+  "services": {
+    "remove_from_queue": {
+      "service": "mdi:tray-remove"
     }
   }
 }

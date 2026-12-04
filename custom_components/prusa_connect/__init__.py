@@ -30,6 +30,7 @@ from .embedded import DATA_SETTINGS, ReleaseSettings, embedded_server
 from .library import PrusaConnect
 from .panel import async_register_panel
 from .server import ServerError
+from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -62,6 +63,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         url=conf.get(CONF_RELEASES_URL, RELEASES_URL),
         trusted_keys=TRUSTED_KEYS + tuple(conf.get(CONF_TRUSTED_KEYS, [])),
     )
+    async_setup_services(hass)
     return True
 
 
@@ -110,6 +112,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PrusaConnectConfigEntry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_register_panel(hass, entry)
     coordinator.async_start_stream()
+    coordinator.async_start_queue_polling()
     return True
 
 

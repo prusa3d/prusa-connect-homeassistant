@@ -25,6 +25,7 @@ from custom_components.prusa_connect.library import (
     DeviceJob,
     DeviceStates,
     Health,
+    PrinterQueue,
     PrusaConnect,
     SetupStatus,
     Snapshot,
@@ -89,6 +90,13 @@ class FakeClient(PrusaConnect):
             self.histories.setdefault(item["device_id"], []).append(item)
         self.history_error: Exception | None = None
         self.history_calls: list[str] = []
+        self.queues_data: dict[str, dict[str, Any]] = {
+            q["device_id"]: q for q in load("queues.json")["queues"]
+        }
+        self.queue_error: Exception | None = None
+        self.queue_action_error: Exception | None = None
+        self.queue_reads = 0
+        self.queue_calls: list[tuple[str | bool, ...]] = []
         self.commands: list[tuple[str, str, dict[str, Any]]] = []
         self.command_error: Exception | None = None
         self.error: Exception | None = None
@@ -167,6 +175,32 @@ class FakeClient(PrusaConnect):
         if self.history_error:
             raise self.history_error
         return [DeviceJob.from_dict(item) for item in self.histories.get(device_id, [])[:limit]]
+
+    async def queues(self) -> dict[str, PrinterQueue]:
+        self.queue_reads += 1
+        if self.error:
+            raise self.error
+        if self.queue_error:
+            raise self.queue_error
+        return {key: PrinterQueue.from_dict(copy.deepcopy(q)) for key, q in self.queues_data.items()}
+
+    def _queue_answer(self, device_id: str, *call: str | bool) -> PrinterQueue:
+        if self.queue_action_error:
+            raise self.queue_action_error
+        self.queue_calls.append(call)
+        return PrinterQueue.from_dict(copy.deepcopy(self.queues_data[device_id]))
+
+    async def queue_start(self, device_id: str) -> PrinterQueue:
+        return self._queue_answer(device_id, "start", device_id)
+
+    async def queue_set_ready(self, device_id: str, ready: bool = True) -> PrinterQueue:
+        self.queues_data[device_id]["printer"]["ready"] = ready
+        return self._queue_answer(device_id, "ready", device_id, ready)
+
+    async def queue_remove(self, device_id: str, entry_id: str) -> PrinterQueue:
+        queue = self.queues_data[device_id]
+        queue["entries"] = [e for e in queue["entries"] if e["id"] != entry_id]
+        return self._queue_answer(device_id, "remove", device_id, entry_id)
 
     async def cameras(self, device_id: str | None = None) -> list[Camera]:
         if self.error:

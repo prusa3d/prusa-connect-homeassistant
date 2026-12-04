@@ -167,6 +167,12 @@
       },
       "stop": {
         "name": "Stop print"
+      },
+      "queue_start": {
+        "name": "Print next"
+      },
+      "queue_ready": {
+        "name": "Set ready"
       }
     },
     "camera": {
@@ -293,6 +299,26 @@
       },
       "feeder_command": {
         "name": "Tool {tool} feeder operation"
+      },
+      "queue": {
+        "name": "Queue",
+        "state_attributes": {
+          "next": {
+            "name": "Next file"
+          },
+          "printing": {
+            "name": "Printing"
+          },
+          "ready": {
+            "name": "Ready"
+          },
+          "starts_alone": {
+            "name": "Starts the next file by itself"
+          },
+          "entries": {
+            "name": "Files"
+          }
+        }
       }
     },
     "update": {
@@ -316,6 +342,28 @@
     },
     "command_failed": {
       "message": "Sending the command failed: {error}"
+    },
+    "not_a_queue": {
+      "message": "{entity_id} is not a Queue sensor of Prusa Connect"
+    },
+    "not_loaded": {
+      "message": "The Prusa Connect entry of this queue is not loaded"
+    }
+  },
+  "services": {
+    "remove_from_queue": {
+      "name": "Remove from queue",
+      "description": "Takes a waiting file off a printer's print queue.",
+      "fields": {
+        "entity_id": {
+          "name": "Queue",
+          "description": "The printer's Queue sensor."
+        },
+        "entry": {
+          "name": "File",
+          "description": "The id of the file on the queue, as the Queue sensor's entries list it."
+        }
+      }
     }
   }
 }

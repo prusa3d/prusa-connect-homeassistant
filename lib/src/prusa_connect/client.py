@@ -27,6 +27,7 @@ from .exceptions import (
 from .models import (
     ARG_TOOL,
     EVENT_AUTH_EXPIRED,
+    SIMPLE_QUEUE,
     VERB_PAUSE_PRINT,
     VERB_RESUME_PRINT,
     VERB_SET_BED_TEMPERATURE,
@@ -42,6 +43,7 @@ from .models import (
     DeviceStates,
     Event,
     Health,
+    PrinterQueue,
     SetupStatus,
     Snapshot,
     StreamConnected,
@@ -53,6 +55,7 @@ from .tls import fingerprint_to_bytes
 _LOGGER = logging.getLogger(__name__)
 
 API = "/api/v1"
+QUEUE_API = f"{API}/modules/{SIMPLE_QUEUE}"
 DEFAULT_TIMEOUT = 10.0
 # The stream writes a keep-alive frame while idle. A read that waits longer
 # than this treats the connection as dead and reconnects.
@@ -292,6 +295,32 @@ class PrusaConnect:
             "GET", f"{API}/devices/{device_id}/jobs/history", params={"limit": str(limit)}
         )
         return [DeviceJob.from_dict(item) for item in data.get("items") or []]
+
+    # -- print queue (the simple-queue extension) --------------------------
+
+    async def queues(self) -> dict[str, PrinterQueue]:
+        """Every printer's queue the token may see, by device id.
+
+        A server without the extension answers ``NotFoundError``.
+        """
+        data = await self._json("GET", f"{QUEUE_API}/queues")
+        queues = (PrinterQueue.from_dict(item) for item in data.get("queues") or [])
+        return {queue.device_id: queue for queue in queues}
+
+    async def queue_start(self, device_id: str) -> PrinterQueue:
+        """Print the next file of a printer's queue now."""
+        data = await self._json("POST", f"{QUEUE_API}/printers/{device_id}/start")
+        return PrinterQueue.from_dict(data)
+
+    async def queue_set_ready(self, device_id: str, ready: bool = True) -> PrinterQueue:
+        """Tell the printer its bed is clear, or take that back."""
+        data = await self._json("POST", f"{QUEUE_API}/printers/{device_id}/ready", body={"ready": ready})
+        return PrinterQueue.from_dict(data)
+
+    async def queue_remove(self, device_id: str, entry_id: str) -> PrinterQueue:
+        """Take a waiting file off a printer's queue."""
+        data = await self._json("DELETE", f"{QUEUE_API}/printers/{device_id}/entries/{entry_id}")
+        return PrinterQueue.from_dict(data)
 
     # -- commands ----------------------------------------------------------
 

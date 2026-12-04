@@ -1,8 +1,8 @@
-"""Buttons that pause, resume and stop a print."""
+"""Buttons that pause, resume and stop a print, and start a printer's queue."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Coroutine, Iterator
+from collections.abc import Awaitable, Callable, Coroutine, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,7 +15,14 @@ from .const import PRUSA_STATES
 from .coordinator import PrusaConnectConfigEntry, PrusaConnectCoordinator
 from .entity import PrusaConnectEntity, async_add_entities_as_found
 from .helpers import command
-from .library import VERB_PAUSE_PRINT, VERB_RESUME_PRINT, VERB_STOP_PRINT, Device, PrusaConnect
+from .library import (
+    VERB_PAUSE_PRINT,
+    VERB_RESUME_PRINT,
+    VERB_STOP_PRINT,
+    Device,
+    PrinterQueue,
+    PrusaConnect,
+)
 
 PARALLEL_UPDATES = 1
 
@@ -55,12 +62,43 @@ BUTTONS: tuple[PrintButtonDescription, ...] = (
 )
 
 
+@dataclass(frozen=True, kw_only=True)
+class QueueButtonDescription(ButtonEntityDescription):
+    press_fn: Callable[[PrusaConnect, str], Awaitable[PrinterQueue]]
+    available_fn: Callable[[PrinterQueue], bool]
+    exists_fn: Callable[[PrinterQueue], bool] = lambda _: True
+
+
+QUEUE_BUTTONS: tuple[QueueButtonDescription, ...] = (
+    QueueButtonDescription(
+        key="queue_start",
+        translation_key="queue_start",
+        press_fn=lambda client, device_id: client.queue_start(device_id),
+        # The server judges whether the printer takes the print; a file that
+        # is already on its way or printing waits for it to end.
+        available_fn=lambda q: q.may_change and bool(q.waiting) and q.active is None,
+    ),
+    QueueButtonDescription(
+        key="queue_ready",
+        translation_key="queue_ready",
+        press_fn=lambda client, device_id: client.queue_set_ready(device_id),
+        available_fn=lambda q: q.may_change and not q.ready and q.active is None,
+        exists_fn=lambda q: q.can_be_ready,
+    ),
+)
+
+
 def _entities(coordinator: PrusaConnectCoordinator, device: Device) -> Iterator[Entity]:
     if not device.may("operate"):
         return
     for description in BUTTONS:
         if device.supports(description.verb):
             yield PrintButton(coordinator, device, description)
+    queue = coordinator.data.queues.get(device.id)
+    if queue is not None:
+        for queue_description in QUEUE_BUTTONS:
+            if queue_description.exists_fn(queue):
+                yield QueueButton(coordinator, device, queue_description)
 
 
 async def async_setup_entry(
@@ -100,3 +138,28 @@ class PrintButton(PrusaConnectEntity, ButtonEntity):
     @command
     async def async_press(self) -> None:
         await self.entity_description.press_fn(self.coordinator.client, self.device_id)
+
+
+class QueueButton(PrusaConnectEntity, ButtonEntity):
+    """Starts the next file of the printer's queue, or marks its bed clear."""
+
+    entity_description: QueueButtonDescription
+
+    def __init__(
+        self,
+        coordinator: PrusaConnectCoordinator,
+        device: Device,
+        description: QueueButtonDescription,
+    ) -> None:
+        super().__init__(coordinator, device, description.key)
+        self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        queue = self.coordinator.data.queues.get(self.device_id)
+        return super().available and queue is not None and self.entity_description.available_fn(queue)
+
+    @command
+    async def async_press(self) -> None:
+        press = self.entity_description.press_fn
+        await self.coordinator.async_queue_action(lambda client: press(client, self.device_id))
