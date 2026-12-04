@@ -74,15 +74,16 @@ QUEUE_BUTTONS: tuple[QueueButtonDescription, ...] = (
         key="queue_start",
         translation_key="queue_start",
         press_fn=lambda client, device_id: client.queue_start(device_id),
-        # The server judges whether the printer takes the print; a file that
-        # is already on its way or printing waits for it to end.
-        available_fn=lambda q: q.may_change and bool(q.waiting) and q.active is None,
+        # A file that is already on its way or printing waits for it to end, and
+        # a printer that isn't free, printing a file from elsewhere, takes none.
+        available_fn=lambda q: q.may_change and bool(q.waiting) and q.active is None and q.free,
     ),
     QueueButtonDescription(
         key="queue_ready",
         translation_key="queue_ready",
         press_fn=lambda client, device_id: client.queue_set_ready(device_id),
-        available_fn=lambda q: q.may_change and not q.ready and q.active is None,
+        # Prusa printers take Set ready in the states they take a print in.
+        available_fn=lambda q: q.may_change and not q.ready and q.active is None and q.free,
         exists_fn=lambda q: q.can_be_ready,
     ),
 )

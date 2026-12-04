@@ -90,6 +90,22 @@ async def test_queue_buttons(
     assert _state(hass, "button", XL, "queue_ready").state == STATE_UNAVAILABLE
 
 
+async def test_queue_buttons_wait_for_a_free_printer(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, mock_client: FakeClient
+) -> None:
+    # The XL prints a file that didn't come from its queue: the queue holds
+    # nothing active, but the printer isn't free.
+    _wait_on_xl(mock_client)
+    mock_client.queues_data[XL]["printer"].update(free=False, state="PRINTING")
+    await _poll(hass)
+    for key in ("queue_start", "queue_ready"):
+        assert _state(hass, "button", XL, key).state == STATE_UNAVAILABLE
+    mock_client.queues_data[XL]["printer"].update(free=True, state="FINISHED")
+    await _poll(hass)
+    for key in ("queue_start", "queue_ready"):
+        assert _state(hass, "button", XL, key).state != STATE_UNAVAILABLE
+
+
 async def test_remove_from_queue(
     hass: HomeAssistant, setup_integration: MockConfigEntry, mock_client: FakeClient
 ) -> None:
