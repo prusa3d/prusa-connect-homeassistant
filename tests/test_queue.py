@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.prusa_connect.const import DOMAIN
-from custom_components.prusa_connect.library import ApiError, NotFoundError
+from custom_components.prusa_connect.library import ApiError, CommandRefusedError, NotFoundError
 
 from .conftest import CORE_ONE, INSTANCE, KLIPPER, XL, FakeClient
 
@@ -88,6 +88,25 @@ async def test_queue_buttons(
     assert mock_client.queue_calls == [("start", XL), ("ready", XL, True)]
     # A printer marked ready has nothing left for the button to do.
     assert _state(hass, "button", XL, "queue_ready").state == STATE_UNAVAILABLE
+
+
+async def test_queue_button_says_why_the_printer_refused(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, mock_client: FakeClient
+) -> None:
+    _wait_on_xl(mock_client)
+    await _poll(hass)
+    mock_client.queue_action_error = CommandRefusedError(
+        "simple-queue/SEND_FAILED", machine_reason="Can't print now"
+    )
+    with pytest.raises(HomeAssistantError) as raised:
+        await hass.services.async_call(
+            BUTTON_DOMAIN,
+            SERVICE_PRESS,
+            {ATTR_ENTITY_ID: _entity_id(hass, "button", XL, "queue_start")},
+            blocking=True,
+        )
+    assert raised.value.translation_key == "command_refused"
+    assert raised.value.translation_placeholders == {"reason": "Can't print now"}
 
 
 async def test_queue_buttons_wait_for_a_free_printer(

@@ -31,6 +31,8 @@ class FakeServer:
         self.history_requests: list[tuple[str, dict[str, str]]] = []
         self.queue_installed = True
         self.queue_requests: list[tuple[str, str, Any]] = []
+        # A problem the queue's actions answer instead: status, code and detail.
+        self.queue_problem: tuple[int, str, str] | None = None
         self.command_answer: dict[str, Any] = {"ok": True, "command_id": "cmd-1"}
         self.event_bodies: list[str | int] = []
         self.event_requests: list[dict[str, str]] = []
@@ -143,6 +145,10 @@ class FakeServer:
             return self._problem(401, "core.auth/TOKEN_INVALID")
         body = await request.json() if request.can_read_body else None
         self.queue_requests.append((request.method, request.path.split(".simple-queue", 1)[1], body))
+        if self.queue_problem:
+            status, code, detail = self.queue_problem
+            problem = {"code": code, "title": "refused", "detail": detail, "status": status, "params": {}}
+            return web.json_response(problem, status=status, content_type="application/problem+json")
         for queue in load("queues.json")["queues"]:
             if queue["device_id"] == request.match_info["id"]:
                 return web.json_response(queue)

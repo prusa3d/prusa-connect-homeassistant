@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import random
+import re
 from collections.abc import AsyncIterator, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -56,6 +57,11 @@ _LOGGER = logging.getLogger(__name__)
 
 API = "/api/v1"
 QUEUE_API = f"{API}/modules/{SIMPLE_QUEUE}"
+# What the queue answers when the printer itself would not carry out a start
+# or a ready. Its detail ends with the printer's own words, such as
+# "core.printer/COMMAND_REFUSED: Can't print now (command 01M…)".
+QUEUE_SEND_FAILED = "simple-queue/SEND_FAILED"
+_PRINTER_WORDS = re.compile(r"COMMAND_REFUSED: (?P<reason>.+?)(?: \(command [^)]*\))?$")
 DEFAULT_TIMEOUT = 10.0
 # The stream writes a keep-alive frame while idle. A read that waits longer
 # than this treats the connection as dead and reconnects.
@@ -308,14 +314,32 @@ class PrusaConnect:
         return {queue.device_id: queue for queue in queues}
 
     async def queue_start(self, device_id: str) -> PrinterQueue:
-        """Print the next file of a printer's queue now."""
-        data = await self._json("POST", f"{QUEUE_API}/printers/{device_id}/start")
+        """Print the next file of a printer's queue now.
+
+        A printer that won't start it raises ``CommandRefusedError`` with its own words.
+        """
+        data = await self._queue_command(f"{QUEUE_API}/printers/{device_id}/start", None)
         return PrinterQueue.from_dict(data)
 
     async def queue_set_ready(self, device_id: str, ready: bool = True) -> PrinterQueue:
-        """Tell the printer its bed is clear, or take that back."""
-        data = await self._json("POST", f"{QUEUE_API}/printers/{device_id}/ready", body={"ready": ready})
+        """Tell the printer its bed is clear, or take that back.
+
+        A printer that won't take it raises ``CommandRefusedError`` with its own words.
+        """
+        data = await self._queue_command(f"{QUEUE_API}/printers/{device_id}/ready", {"ready": ready})
         return PrinterQueue.from_dict(data)
+
+    async def _queue_command(self, path: str, body: Mapping[str, Any] | None) -> Any:
+        try:
+            return await self._json("POST", path, body=body)
+        except ApiError as err:
+            if err.code != QUEUE_SEND_FAILED:
+                raise
+            detail = err.detail or err.title or ""
+            words = _PRINTER_WORDS.search(detail)
+            raise CommandRefusedError(
+                err.code, fault_code=err.code, machine_reason=words["reason"] if words else detail or None
+            ) from err
 
     async def queue_move(self, device_id: str, entry_id: str, position: int) -> PrinterQueue:
         """Put a waiting file at a new place among the waiting files, ``0`` being the next.
