@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from .printer_texts import BUTTONS, CODES
+
 # Verbs this library knows by name. Every verb is a capability key, and a
 # device lists the ones it accepts in ``capabilities``.
 VERB_PAUSE_PRINT = "core.command.pause_print"
@@ -453,12 +455,46 @@ class DeviceJob:
         )
 
 
+# A printer's code: a printer number and three digits that say which error it is.
+_PRINTER_CODE = re.compile(r"(\d{2})(\d{3})")
+# The MMU's number. Its codes are a catalogue of their own.
+_MMU = "04"
+# The codes some printers have words of their own for, such as "17832" (the XL's
+# HEPA filter) for "XX832.p17_41".
+_OWN_WORDS = {
+    printer + key[2:5]: key for key in CODES if ".p" in key for printer in key.split(".p", 1)[1].split("_")
+}
+
+
+def describe_code(code: str | None) -> tuple[str, str | None] | None:
+    """The title and text a printer's screen shows for a code, or ``None`` for one not known.
+
+    A printer sends some dialogs with a code and no words, as Prusa Connect's own
+    screens show them: the words come from Prusa-Error-Codes. Newer firmware
+    raises codes this library has not heard of.
+    """
+    parts = _PRINTER_CODE.fullmatch(code or "")
+    if parts is None:
+        return None
+    candidates = [_OWN_WORDS.get(parts[0], parts[0])]
+    if parts[1] != _MMU:
+        candidates.append(f"XX{parts[2]}")
+    return next((CODES[key] for key in candidates if key in CODES), None)
+
+
+def button_label(button: str) -> str:
+    """What the printer's screen says on a dialog button the firmware names ``button``."""
+    return BUTTONS.get(button, button)
+
+
 @dataclass(frozen=True, slots=True)
 class Dialog:
     """What a printer shows on its screen while it waits for a person.
 
-    The words are the firmware's own. ``id`` names the dialog when a button of
-    it is pressed with ``core.command.dialog_action``.
+    ``title`` and ``text`` are the firmware's words, or the words its screen shows
+    for the code when the printer sent none. ``buttons`` are the names the printer
+    is sent back, ``labels`` what its screen says on them. ``id`` names the dialog
+    when a button of it is pressed with ``core.command.dialog_action``.
     """
 
     id: int
@@ -466,6 +502,7 @@ class Dialog:
     title: str | None
     text: str | None
     buttons: tuple[str, ...]
+    labels: tuple[str, ...] = ()
 
     @classmethod
     def from_state(cls, state: Mapping[str, Any]) -> Dialog | None:
@@ -473,14 +510,23 @@ class Dialog:
         dialog_id = _int(state.get("/dialog/id"))
         if dialog_id is None or dialog_id <= 0:
             return None
-        code = state.get("/dialog/code")
-        buttons = state.get("/dialog/buttons")
+        raw_code = state.get("/dialog/code")
+        code = str(raw_code) if isinstance(raw_code, (str, int)) and not isinstance(raw_code, bool) else None
+        raw_buttons = state.get("/dialog/buttons")
+        buttons = tuple(b for b in raw_buttons if isinstance(b, str)) if isinstance(raw_buttons, list) else ()
+        title = _str(state.get("/dialog/title")) or None
+        text = _str(state.get("/dialog/text")) or None
+        described = describe_code(code) if title is None or text is None else None
+        if described is not None:
+            title = title or described[0]
+            text = text or described[1]
         return cls(
             id=dialog_id,
-            code=str(code) if isinstance(code, (str, int)) and not isinstance(code, bool) else None,
-            title=_str(state.get("/dialog/title")) or None,
-            text=_str(state.get("/dialog/text")) or None,
-            buttons=tuple(b for b in buttons if isinstance(b, str)) if isinstance(buttons, list) else (),
+            code=code,
+            title=title,
+            text=text,
+            buttons=buttons,
+            labels=tuple(button_label(b) for b in buttons),
         )
 
 

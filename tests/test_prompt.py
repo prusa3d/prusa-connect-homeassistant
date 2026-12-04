@@ -37,6 +37,7 @@ async def test_prompt_sensor(
     assert state.attributes["text"] == "Load filament and continue."
     assert state.attributes["code"] == "10101"
     assert state.attributes["buttons"] == ["Continue", "Cancel"]
+    assert state.attributes["labels"] == ["Continue", "Cancel"]
     assert state.attributes["dialog_id"] == 1
     # A printer with nothing on its screen has the sensor too, with no prompt.
     core = hass.states.get(_entity_id(hass, CORE_ONE) or "")
@@ -77,6 +78,25 @@ async def test_answer_prompt(
     with pytest.raises(ServiceValidationError) as raised:
         await _answer(hass, _entity_id(hass, MK4S_MMU, "state"), "Continue")
     assert raised.value.translation_key == "not_a_prompt"
+
+    # A printer that sends only a code: its words and its button's label are the screen's.
+    for path, value in (
+        ("/dialog/id", 9),
+        ("/dialog/code", "36832"),
+        ("/dialog/buttons", ["Ignore", "Postpone5Days"]),
+    ):
+        mock_client.queue.put_nowait(telemetry(CORE_ONE, path, value))
+    await flush(hass)
+    core = hass.states.get(_entity_id(hass, CORE_ONE) or "")
+    assert core is not None
+    assert core.state == "HEPA Filter Expired"
+    assert core.attributes["labels"] == ["Ignore", "Postpone"]
+    await _answer(hass, _entity_id(hass, CORE_ONE), "Postpone")
+    assert mock_client.commands[-1] == (
+        CORE_ONE,
+        "core.command.dialog_action",
+        {"dialog_id": 9, "button": "Postpone5Days"},
+    )
 
     mock_client.command_error = CommandRefusedError("core.command.dialog_action", machine_reason="busy")
     with pytest.raises(HomeAssistantError) as refused:

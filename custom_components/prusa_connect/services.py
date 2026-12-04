@@ -94,17 +94,24 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 translation_key="no_prompt",
                 translation_placeholders={"entity_id": entity_id},
             )
-        wanted = call.data[ATTR_BUTTON].strip()
-        button = next((b for b in dialog.buttons if b.casefold() == wanted.casefold()), None)
+        # A button is named as the firmware names it or as the screen labels it.
+        wanted = call.data[ATTR_BUTTON].strip().casefold()
+        names = dict(zip(dialog.buttons, dialog.labels or dialog.buttons, strict=False))
+        button = next((b for b, label in names.items() if wanted in (b.casefold(), label.casefold())), None)
         if button is None and dialog.buttons:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="not_a_button",
-                translation_placeholders={"button": wanted, "buttons": ", ".join(dialog.buttons)},
+                translation_placeholders={
+                    "button": call.data[ATTR_BUTTON].strip(),
+                    "buttons": ", ".join(names.values()),
+                },
             )
         # A prompt whose buttons the printer didn't name takes the label as given.
         try:
-            await coordinator.client.answer_dialog(device_id, dialog.id, button or wanted)
+            await coordinator.client.answer_dialog(
+                device_id, dialog.id, button or call.data[ATTR_BUTTON].strip()
+            )
         except PrusaConnectError as err:
             raise command_error(err) from err
 

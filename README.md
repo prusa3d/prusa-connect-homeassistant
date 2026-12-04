@@ -182,7 +182,10 @@ data:
 
 `prusa_connect.answer_prompt` presses a button of the prompt a printer shows while it waits for a person,
 such as a filament runout or a filter reminder, so it can be answered without walking to the printer. It
-names the printer's *Prompt* sensor and the button's label, which the sensor's `buttons` attribute lists:
+names the printer's *Prompt* sensor and a button, by the name in the sensor's `buttons` attribute or the
+label in its `labels` attribute. A printer that sends a prompt with only a code gets the words its screen
+shows for it, from [Prusa-Error-Codes](https://github.com/prusa3d/Prusa-Error-Codes) as Prusa Connect's own
+web app has them (`scripts/printer_texts.py` regenerates them):
 
 ```yaml
 action: prusa_connect.answer_prompt

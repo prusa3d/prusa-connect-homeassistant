@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from prusa_connect import Device, DeviceJob, DeviceStates, Dialog, PrinterQueue, ToolTree, parse_tool_id
-from prusa_connect.models import Event
+from prusa_connect.models import Event, describe_code
 
 from .conftest import load
 
@@ -97,6 +97,7 @@ def test_dialog() -> None:
         title="Filament runout",
         text="Load filament and continue.",
         buttons=("Continue", "Cancel"),
+        labels=("Continue", "Cancel"),
     )
     # The server closes a dialog by taking its id away, or by an id of 0.
     device.apply("/dialog/id", 0)
@@ -104,6 +105,33 @@ def test_dialog() -> None:
     device.apply("/dialog/id", None)
     assert device.dialog is None
     assert Device.from_dict(load("device_coreone.json")).dialog is None
+
+
+def test_dialog_with_a_code_alone() -> None:
+    """A printer that sends only a code gets the words its screen shows for it."""
+    device = Device.from_dict(load("device_coreone.json"))
+    for path, value in (
+        ("/dialog/id", 9),
+        ("/dialog/code", "36832"),
+        ("/dialog/buttons", ["Ignore", "Postpone5Days"]),
+    ):
+        device.apply(path, value)
+    dialog = device.dialog
+    assert dialog is not None
+    assert dialog.title == "HEPA Filter Expired"
+    assert dialog.text == "The HEPA filter has expired. Change the HEPA filter before your next print."
+    assert dialog.buttons == ("Ignore", "Postpone5Days")
+    assert dialog.labels == ("Ignore", "Postpone")
+    # The XL has words of its own for the same error.
+    assert describe_code("17832") == (
+        "Warning",
+        "The HEPA filter has expired. Change the HEPA filter before your next print. "
+        "Visit prusa.io/xl-filter for more information.",
+    )
+    # An MMU code is never read as a printer's, and a code nobody knows has no words.
+    assert describe_code("04832") is None
+    assert describe_code("36999") is None
+    assert describe_code("not a code") is None
 
 
 def test_apply_and_remove() -> None:
