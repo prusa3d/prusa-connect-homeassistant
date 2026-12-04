@@ -138,7 +138,7 @@ history.
 | Device | Entities |
 |---|---|
 | Server (hub) | Device only: version and a link to the web app |
-| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, last print (how the most recent print ended, with the last ten in a `history` attribute), print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target and print speed numbers |
+| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, last print (how the most recent print ended, with the last ten in a `history` attribute), print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target and print speed numbers, prompt (what the printer shows while it waits for a person, with its buttons in attributes) |
 | Head `/tools/<n>` | Nozzle temperature, nozzle target (number, `0` switches the heater off), active, material (heads without a feeder), nozzle diameter, high-flow and hardened nozzle, print and heatbreak fan speed (diagnostic) |
 | Feeder (MMU) on a head | Feeder progress code and current operation (diagnostic) |
 | Feeder slot `/tools/<n>.<k>` | Material, active |
@@ -178,6 +178,17 @@ data:
   entity_id: sensor.core_one_queue
   entry: 0193b0aa-0000-7000-8000-000000000002
   position: 0
+```
+
+`prusa_connect.answer_prompt` presses a button of the prompt a printer shows while it waits for a person,
+such as a filament runout or a filter reminder, so it can be answered without walking to the printer. It
+names the printer's *Prompt* sensor and the button's label, which the sensor's `buttons` attribute lists:
+
+```yaml
+action: prusa_connect.answer_prompt
+data:
+  entity_id: sensor.mk4s_prompt
+  button: Continue
 ```
 
 ### Known limitations

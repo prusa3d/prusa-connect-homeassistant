@@ -319,6 +319,23 @@
             "name": "Files"
           }
         }
+      },
+      "prompt": {
+        "name": "Prompt",
+        "state_attributes": {
+          "text": {
+            "name": "Text"
+          },
+          "code": {
+            "name": "Code"
+          },
+          "buttons": {
+            "name": "Buttons"
+          },
+          "dialog_id": {
+            "name": "Prompt id"
+          }
+        }
       }
     },
     "update": {
@@ -347,10 +364,33 @@
       "message": "{entity_id} is not a Queue sensor of Prusa Connect"
     },
     "not_loaded": {
-      "message": "The Prusa Connect entry of this queue is not loaded"
+      "message": "The Prusa Connect entry of this sensor is not loaded"
+    },
+    "not_a_prompt": {
+      "message": "{entity_id} is not a Prompt sensor of Prusa Connect"
+    },
+    "no_prompt": {
+      "message": "{entity_id} shows no prompt to answer"
+    },
+    "not_a_button": {
+      "message": "The prompt has no button {button}; its buttons are {buttons}"
     }
   },
   "services": {
+    "answer_prompt": {
+      "name": "Answer prompt",
+      "description": "Presses a button of the prompt a printer shows while it waits for a person, such as a filament runout or a filter reminder.",
+      "fields": {
+        "entity_id": {
+          "name": "Prompt",
+          "description": "The printer's Prompt sensor."
+        },
+        "button": {
+          "name": "Button",
+          "description": "The label of the button to press, as the Prompt sensor's buttons list it."
+        }
+      }
+    },
     "move_in_queue": {
       "name": "Move in queue",
       "description": "Puts a waiting file at a new place among the waiting files of a printer's print queue.",

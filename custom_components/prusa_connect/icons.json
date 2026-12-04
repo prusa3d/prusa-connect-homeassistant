@@ -96,10 +96,16 @@
       },
       "queue": {
         "default": "mdi:tray-full"
+      },
+      "prompt": {
+        "default": "mdi:message-alert-outline"
       }
     }
   },
   "services": {
+    "answer_prompt": {
+      "service": "mdi:gesture-tap-button"
+    },
     "move_in_queue": {
       "service": "mdi:swap-vertical"
     },

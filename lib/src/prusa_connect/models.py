@@ -27,6 +27,8 @@ VERB_STOP_PRINT = "core.command.stop_print"
 VERB_SET_NOZZLE_TEMPERATURE = "core.command.set_nozzle_temperature"
 VERB_SET_BED_TEMPERATURE = "core.command.set_bed_temperature"
 VERB_SET_SPEED = "core.command.set_speed"
+# Presses a button of the dialog a printer shows, named by its label.
+VERB_DIALOG_ACTION = "core.command.dialog_action"
 
 # The argument that names the head a per-tool verb addresses. Its value is the
 # 0-based head index, the same number as the head's tool id.
@@ -451,6 +453,37 @@ class DeviceJob:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class Dialog:
+    """What a printer shows on its screen while it waits for a person.
+
+    The words are the firmware's own. ``id`` names the dialog when a button of
+    it is pressed with ``core.command.dialog_action``.
+    """
+
+    id: int
+    code: str | None
+    title: str | None
+    text: str | None
+    buttons: tuple[str, ...]
+
+    @classmethod
+    def from_state(cls, state: Mapping[str, Any]) -> Dialog | None:
+        """The open dialog on a state tree, or ``None`` when none is up."""
+        dialog_id = _int(state.get("/dialog/id"))
+        if dialog_id is None or dialog_id <= 0:
+            return None
+        code = state.get("/dialog/code")
+        buttons = state.get("/dialog/buttons")
+        return cls(
+            id=dialog_id,
+            code=str(code) if isinstance(code, (str, int)) and not isinstance(code, bool) else None,
+            title=_str(state.get("/dialog/title")) or None,
+            text=_str(state.get("/dialog/text")) or None,
+            buttons=tuple(b for b in buttons if isinstance(b, str)) if isinstance(buttons, list) else (),
+        )
+
+
 @dataclass(slots=True)
 class Device:
     """One device record, with its state tree kept current by the caller.
@@ -566,6 +599,11 @@ class Device:
     @property
     def job_path(self) -> str | None:
         return _str(self.state.get("/job/path"))
+
+    @property
+    def dialog(self) -> Dialog | None:
+        """The dialog the printer waits on a person to answer, if one is up."""
+        return Dialog.from_state(self.state)
 
     @property
     def job_name(self) -> str | None:

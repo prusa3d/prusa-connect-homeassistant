@@ -72,6 +72,13 @@ async def test_print_controls(make_client: Make, fake: FakeServer) -> None:
     assert "args" not in fake.commands[0][1]
 
 
+async def test_answer_dialog(make_client: Make, fake: FakeServer) -> None:
+    await make_client().answer_dialog(CORE_ONE, 7, "Continue")
+    command = fake.commands[-1][1]
+    assert command["verb"] == "core.command.dialog_action"
+    assert command["args"] == {"dialog_id": 7, "button": "Continue"}
+
+
 async def test_command_key_and_refusal(make_client: Make, fake: FakeServer) -> None:
     client = make_client()
     await client.command(CORE_ONE, "core.command.beep", key="k1")

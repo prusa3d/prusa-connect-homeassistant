@@ -29,6 +29,7 @@ from .models import (
     ARG_TOOL,
     EVENT_AUTH_EXPIRED,
     SIMPLE_QUEUE,
+    VERB_DIALOG_ACTION,
     VERB_PAUSE_PRINT,
     VERB_RESUME_PRINT,
     VERB_SET_BED_TEMPERATURE,
@@ -390,6 +391,10 @@ class PrusaConnect:
 
     async def stop_print(self, device_id: str) -> CommandResult:
         return await self.command(device_id, VERB_STOP_PRINT)
+
+    async def answer_dialog(self, device_id: str, dialog_id: int, button: str) -> CommandResult:
+        """Press a button of the dialog a printer shows, by the button's label."""
+        return await self.command(device_id, VERB_DIALOG_ACTION, {"dialog_id": dialog_id, "button": button})
 
     async def set_bed_temperature(self, device: Device, celsius: float) -> CommandResult:
         """Set the bed target. ``0`` switches the heater off."""

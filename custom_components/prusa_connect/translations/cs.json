@@ -319,6 +319,23 @@
             "name": "Soubory"
           }
         }
+      },
+      "prompt": {
+        "name": "Výzva",
+        "state_attributes": {
+          "text": {
+            "name": "Text"
+          },
+          "code": {
+            "name": "Kód"
+          },
+          "buttons": {
+            "name": "Tlačítka"
+          },
+          "dialog_id": {
+            "name": "ID výzvy"
+          }
+        }
       }
     },
     "update": {
@@ -347,10 +364,33 @@
       "message": "{entity_id} není senzor Fronta z Prusa Connect"
     },
     "not_loaded": {
-      "message": "Položka Prusa Connect této fronty není načtená"
+      "message": "Položka Prusa Connect tohoto senzoru není načtená"
+    },
+    "not_a_prompt": {
+      "message": "{entity_id} není senzor Výzva z Prusa Connect"
+    },
+    "no_prompt": {
+      "message": "{entity_id} nezobrazuje žádnou výzvu k odpovědi"
+    },
+    "not_a_button": {
+      "message": "Výzva nemá tlačítko {button}; její tlačítka jsou {buttons}"
     }
   },
   "services": {
+    "answer_prompt": {
+      "name": "Odpovědět na výzvu",
+      "description": "Stiskne tlačítko výzvy, kterou tiskárna zobrazuje, když čeká na člověka, například při došlém filamentu nebo připomínce filtru.",
+      "fields": {
+        "entity_id": {
+          "name": "Výzva",
+          "description": "Senzor Výzva tiskárny."
+        },
+        "button": {
+          "name": "Tlačítko",
+          "description": "Popisek tlačítka, které se má stisknout, jak ho uvádí seznam buttons senzoru Výzva."
+        }
+      }
+    },
     "move_in_queue": {
       "name": "Přesunout ve frontě",
       "description": "Přesune čekající soubor na nové místo mezi čekajícími soubory tiskové fronty tiskárny.",

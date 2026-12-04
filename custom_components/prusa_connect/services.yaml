@@ -1,3 +1,16 @@
+answer_prompt:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: prusa_connect
+          domain: sensor
+    button:
+      required: true
+      example: "Continue"
+      selector:
+        text:
 move_in_queue:
   fields:
     entity_id:

@@ -35,7 +35,7 @@ from .entity import (
     enabled_heads,
     enabled_slots,
 )
-from .library import Device, DeviceJob, PrinterQueue, QueueEntry, Tool
+from .library import VERB_DIALOG_ACTION, Device, DeviceJob, Dialog, PrinterQueue, QueueEntry, Tool
 
 PARALLEL_UPDATES = 0
 
@@ -218,6 +218,8 @@ def _entities(coordinator: PrusaConnectCoordinator, device: Device) -> Iterator[
         yield LastPrintSensor(coordinator, device)
     if device.id in coordinator.data.queues:
         yield QueueSensor(coordinator, device)
+    if device.supports(VERB_DIALOG_ACTION) or device.dialog is not None:
+        yield PromptSensor(coordinator, device)
     for description in PRINTER_SENSORS:
         if description.exists_fn(device):
             yield PrinterSensor(coordinator, device, description)
@@ -421,4 +423,43 @@ class QueueSensor(PrusaConnectEntity, SensorEntity):
             "ready": queue.ready,
             "starts_alone": queue.starts_alone,
             "entries": [_entry_attributes(entry) for entry in shown],
+        }
+
+
+class PromptSensor(PrusaConnectEntity, SensorEntity):
+    """The prompt the printer shows while it waits for a person, with its buttons.
+
+    The state is the prompt's title, or its text when it has none, and unknown
+    while no prompt is up. ``prusa_connect.answer_prompt`` presses one of the
+    buttons the ``buttons`` attribute lists.
+    """
+
+    _attr_translation_key = "prompt"
+
+    def __init__(self, coordinator: PrusaConnectCoordinator, device: Device) -> None:
+        super().__init__(coordinator, device, "prompt")
+
+    @property
+    def _dialog(self) -> Dialog | None:
+        device = self.device
+        return device.dialog if device else None
+
+    @property
+    def native_value(self) -> str | None:
+        dialog = self._dialog
+        if dialog is None:
+            return None
+        # A state holds at most 255 characters.
+        return (dialog.title or dialog.text or dialog.code or f"#{dialog.id}")[:255]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        dialog = self._dialog
+        if dialog is None:
+            return None
+        return {
+            "text": dialog.text,
+            "code": dialog.code,
+            "buttons": list(dialog.buttons),
+            "dialog_id": dialog.id,
         }
