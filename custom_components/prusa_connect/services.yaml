@@ -11,6 +11,19 @@ answer_prompt:
       example: "Continue"
       selector:
         text:
+cancel_object:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: prusa_connect
+          domain: sensor
+    object:
+      required: true
+      example: "Cube (Instance 2)"
+      selector:
+        text:
 move_in_queue:
   fields:
     entity_id:

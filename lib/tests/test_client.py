@@ -80,6 +80,43 @@ async def test_answer_dialog(make_client: Make, fake: FakeServer) -> None:
     assert command["args"] == {"dialog_id": "7", "button": "Continue"}
 
 
+async def test_cancel_object(make_client: Make, fake: FakeServer) -> None:
+    await make_client().cancel_object(CORE_ONE, 2)
+    command = fake.commands[-1][1]
+    assert command["verb"] == "core.command.cancel_object"
+    assert command["args"] == {"id": "2"}
+
+
+async def test_file_objects(make_client: Make, fake: FakeServer) -> None:
+    client = make_client()
+    # The job path names the file with a leading slash; the files route takes none.
+    objects = await client.file_objects(CORE_ONE, "/usb/tangle.bgcode", refresh=True)
+    assert fake.file_requests[-1] == (CORE_ONE, {"path": "usb/tangle.bgcode", "refresh": "true"})
+    assert objects.path == "usb/tangle.bgcode"
+    # An entry without a numeric id is left out.
+    assert objects.names == {0: "Cube", 2: "Cube (Instance 2)"}
+    assert not objects.reading
+    assert not objects.failed
+
+    fake.file_answer = {
+        "directory": {"path": "usb/tangle.bgcode"},
+        "items": [],
+        "reading": True,
+        "reading_since": "2026-12-09T10:00:00Z",
+    }
+    objects = await client.file_objects(CORE_ONE, "usb/tangle.bgcode")
+    assert fake.file_requests[-1] == (CORE_ONE, {"path": "usb/tangle.bgcode"})
+    assert objects.reading
+    assert objects.names == {}
+
+    fake.file_answer = {
+        "directory": {"path": "usb/tangle.bgcode"},
+        "items": [],
+        "fault": {"code": "core.devices/FILE_NOT_FOUND"},
+    }
+    assert (await client.file_objects(CORE_ONE, "usb/tangle.bgcode")).failed
+
+
 async def test_command_key_and_refusal(make_client: Make, fake: FakeServer) -> None:
     client = make_client()
     await client.command(CORE_ONE, "core.command.beep", key="k1")

@@ -336,6 +336,17 @@
             "name": "ID výzvy"
           }
         }
+      },
+      "objects": {
+        "name": "Objekty",
+        "state_attributes": {
+          "cancelled": {
+            "name": "Zrušené"
+          },
+          "objects": {
+            "name": "Objekty"
+          }
+        }
       }
     },
     "update": {
@@ -374,6 +385,24 @@
     },
     "not_a_button": {
       "message": "Výzva nemá tlačítko {button}; její tlačítka jsou {buttons}"
+    },
+    "not_objects": {
+      "message": "{entity_id} není senzor Objekty z Prusa Connect"
+    },
+    "no_objects": {
+      "message": "Tisk na {entity_id} nemá žádné objekty ke zrušení"
+    },
+    "not_printing": {
+      "message": "Tiskárna může objekt přeskočit jen během tisku"
+    },
+    "not_an_object": {
+      "message": "Tisk nemá objekt {object}"
+    },
+    "ambiguous_object": {
+      "message": "Název {object} má více objektů; zadejte objekt podle ID: {ids}"
+    },
+    "object_cancelled": {
+      "message": "Tiskárna už objekt {object} přeskakuje"
     }
   },
   "services": {
@@ -388,6 +417,20 @@
         "button": {
           "name": "Tlačítko",
           "description": "Popisek tlačítka, které se má stisknout, jak ho uvádí seznam buttons senzoru Výzva."
+        }
+      }
+    },
+    "cancel_object": {
+      "name": "Zrušit objekt",
+      "description": "Tiskárna přeskočí jeden objekt tisku po zbytek tisku a ostatní dotiskne.",
+      "fields": {
+        "entity_id": {
+          "name": "Objekty",
+          "description": "Senzor Objekty tiskárny."
+        },
+        "object": {
+          "name": "Objekt",
+          "description": "ID nebo název objektu, jak je uvádí seznam objects senzoru Objekty."
         }
       }
     },

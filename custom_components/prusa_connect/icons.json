@@ -99,12 +99,18 @@
       },
       "prompt": {
         "default": "mdi:message-alert-outline"
+      },
+      "objects": {
+        "default": "mdi:shape-outline"
       }
     }
   },
   "services": {
     "answer_prompt": {
       "service": "mdi:gesture-tap-button"
+    },
+    "cancel_object": {
+      "service": "mdi:close-box-outline"
     },
     "move_in_queue": {
       "service": "mdi:swap-vertical"

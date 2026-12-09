@@ -4,7 +4,16 @@ from __future__ import annotations
 
 import pytest
 
-from prusa_connect import Device, DeviceJob, DeviceStates, Dialog, PrinterQueue, ToolTree, parse_tool_id
+from prusa_connect import (
+    Device,
+    DeviceJob,
+    DeviceStates,
+    Dialog,
+    JobObject,
+    PrinterQueue,
+    ToolTree,
+    parse_tool_id,
+)
 from prusa_connect.models import Event, describe_code
 
 from .conftest import load
@@ -132,6 +141,43 @@ def test_dialog_with_a_code_alone() -> None:
     assert describe_code("04832") is None
     assert describe_code("36999") is None
     assert describe_code("not a code") is None
+
+
+def test_job_objects() -> None:
+    device = Device.from_dict(load("device_coreone.json"))
+    # A printer that said nothing about objects has none, not an empty set.
+    assert device.job_objects is None
+    assert device.job_id == "3"
+    device.apply(
+        "/job/objects",
+        [
+            {"id": 2, "cancelled": False},
+            {"id": 0, "cancelled": True},
+            {"id": 2, "cancelled": True},
+            {"id": "x", "cancelled": True},
+            "not an object",
+            {"id": 1, "name": "Gear", "cancelled": False},
+        ],
+    )
+    # Ordered by id, the later of two entries for one id, malformed entries left out.
+    assert device.job_objects == (
+        JobObject(0, None, True),
+        JobObject(1, "Gear", False),
+        JobObject(2, None, True),
+    )
+    device.apply("/job/objects", [])
+    assert device.job_objects == ()
+    # Without the path, the print record's objects stand in, while it is the same print.
+    device.apply("/job/objects", None)
+    record = load("device_coreone.json")
+    record["job"]["objects"] = [{"id": 0, "cancelled": False}, {"id": 1, "cancelled": True}]
+    record["job"]["object_count"] = 2
+    recorded = Device.from_dict(record)
+    assert recorded.job is not None
+    assert recorded.job.object_count == 2
+    assert recorded.job_objects == (JobObject(0, None, False), JobObject(1, None, True))
+    recorded.apply("/job/path", "/usb/other.bgcode")
+    assert recorded.job_objects is None
 
 
 def test_apply_and_remove() -> None:

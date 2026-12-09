@@ -24,6 +24,7 @@ from custom_components.prusa_connect.library import (
     Device,
     DeviceJob,
     DeviceStates,
+    FileObjects,
     Health,
     PrinterQueue,
     PrusaConnect,
@@ -98,6 +99,12 @@ class FakeClient(PrusaConnect):
         self.queue_reads = 0
         self.queue_calls: list[tuple[str | bool, ...]] = []
         self.commands: list[tuple[str, str, dict[str, Any]]] = []
+        # The answers about one file on a printer, by device and storage-prefixed path.
+        self.files_data: dict[tuple[str, str], dict[str, Any]] = {}
+        self.file_calls: list[tuple[str, str, bool]] = []
+        self.files_error: Exception | None = None
+        # How many answers about a file still say the printer is reading it.
+        self.files_reading = 0
         self.command_error: Exception | None = None
         self.error: Exception | None = None
         self.devices_calls = 0
@@ -209,6 +216,17 @@ class FakeClient(PrusaConnect):
         queue = self.queues_data[device_id]
         queue["entries"] = [e for e in queue["entries"] if e["id"] != entry_id]
         return self._queue_answer(device_id, "remove", device_id, entry_id)
+
+    async def file_objects(self, device_id: str, path: str, *, refresh: bool = False) -> FileObjects:
+        self.file_calls.append((device_id, path, refresh))
+        if self.files_error:
+            raise self.files_error
+        listing_path = path.lstrip("/")
+        reading = self.files_reading > 0
+        if reading:
+            self.files_reading -= 1
+        data = self.files_data.get((device_id, listing_path), {"directory": {}, "items": []})
+        return FileObjects.from_listing(listing_path, {**data, "reading": reading})
 
     async def cameras(self, device_id: str | None = None) -> list[Camera]:
         if self.error:

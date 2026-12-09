@@ -35,7 +35,17 @@ from .entity import (
     enabled_heads,
     enabled_slots,
 )
-from .library import VERB_DIALOG_ACTION, Device, DeviceJob, Dialog, PrinterQueue, QueueEntry, Tool
+from .library import (
+    VERB_CANCEL_OBJECT,
+    VERB_DIALOG_ACTION,
+    Device,
+    DeviceJob,
+    Dialog,
+    JobObject,
+    PrinterQueue,
+    QueueEntry,
+    Tool,
+)
 
 PARALLEL_UPDATES = 0
 
@@ -220,6 +230,8 @@ def _entities(coordinator: PrusaConnectCoordinator, device: Device) -> Iterator[
         yield QueueSensor(coordinator, device)
     if device.supports(VERB_DIALOG_ACTION) or device.dialog is not None:
         yield PromptSensor(coordinator, device)
+    if device.supports(VERB_CANCEL_OBJECT) or device.job_objects is not None:
+        yield ObjectsSensor(coordinator, device)
     for description in PRINTER_SENSORS:
         if description.exists_fn(device):
             yield PrinterSensor(coordinator, device, description)
@@ -464,4 +476,47 @@ class PromptSensor(PrusaConnectEntity, SensorEntity):
             "buttons": list(dialog.buttons),
             "labels": list(dialog.labels),
             "dialog_id": dialog.id,
+        }
+
+
+class ObjectsSensor(PrusaConnectEntity, SensorEntity):
+    """How many objects the print has that the printer can skip one by one.
+
+    The ``objects`` attribute lists each of them by id, with its name and
+    whether the printer skips it, and is left out of the recorder. The printer
+    keeps the set after the print ends, until the next print starts. The state
+    is unknown while the printer has said nothing about objects, and 0 for a
+    print whose file labels none. ``prusa_connect.cancel_object`` skips one.
+
+    Prusa firmware reports the objects without names, so the names are the
+    ones the slicer wrote in the file, read from the printer once per print.
+    """
+
+    _attr_translation_key = "objects"
+    _unrecorded_attributes = frozenset({"objects"})
+
+    def __init__(self, coordinator: PrusaConnectCoordinator, device: Device) -> None:
+        super().__init__(coordinator, device, "objects")
+
+    @property
+    def _objects(self) -> tuple[JobObject, ...] | None:
+        device = self.device
+        return device.job_objects if device else None
+
+    @property
+    def native_value(self) -> int | None:
+        objects = self._objects
+        return len(objects) if objects is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        device, objects = self.device, self._objects
+        if device is None or objects is None:
+            return None
+        names = self.coordinator.object_names(device)
+        return {
+            "cancelled": sum(1 for o in objects if o.cancelled),
+            "objects": [
+                {"id": o.id, "name": o.name or names.get(o.id), "cancelled": o.cancelled} for o in objects
+            ],
         }

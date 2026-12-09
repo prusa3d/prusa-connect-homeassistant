@@ -31,6 +31,8 @@ VERB_SET_BED_TEMPERATURE = "core.command.set_bed_temperature"
 VERB_SET_SPEED = "core.command.set_speed"
 # Presses a button of the dialog a printer shows, named by its label.
 VERB_DIALOG_ACTION = "core.command.dialog_action"
+# Skips one object of the print for the rest of it, by the object's id.
+VERB_CANCEL_OBJECT = "core.command.cancel_object"
 
 # The argument that names the head a per-tool verb addresses. Its value is the
 # 0-based head index, the same number as the head's tool id.
@@ -385,6 +387,91 @@ def _tool_from_members(tool_id: str, m: Mapping[str, Any]) -> Tool:
     )
 
 
+_JOB_OBJECTS = "/job/objects"
+
+
+@dataclass(frozen=True, slots=True)
+class JobObject:
+    """One object of a print that the printer can skip while it prints the rest.
+
+    ``id`` is the printer's own number for the object, the one
+    ``core.command.cancel_object`` takes. ``name`` is the printer's label for
+    it, absent for a printer that reports none (Prusa firmware sends none).
+    """
+
+    id: int
+    name: str | None
+    cancelled: bool
+
+    @classmethod
+    def from_dict(cls, data: Any) -> JobObject | None:
+        """One object, or ``None`` for an entry without a numeric id."""
+        if not isinstance(data, Mapping):
+            return None
+        object_id = data.get("id")
+        if isinstance(object_id, bool) or not isinstance(object_id, int):
+            return None
+        return cls(
+            id=object_id,
+            name=_str(data.get("name")) or None,
+            cancelled=data.get("cancelled") is True,
+        )
+
+
+def job_objects(value: Any) -> tuple[JobObject, ...] | None:
+    """The objects of a print, ordered by id, from the array the server reports.
+
+    ``None`` for a value that is not an array: the printer said nothing about
+    objects. An empty tuple is a print with no labelled objects. Two entries
+    for one id keep the later one, as the server does.
+    """
+    if not isinstance(value, list):
+        return None
+    by_id: dict[int, JobObject] = {}
+    for item in value:
+        parsed = JobObject.from_dict(item)
+        if parsed is not None:
+            by_id[parsed.id] = parsed
+    return tuple(by_id[i] for i in sorted(by_id))
+
+
+@dataclass(frozen=True, slots=True)
+class FileObjects:
+    """The objects a print file labels, as the printer read them out of its header.
+
+    ``names`` maps each object's id, the one the cancel verb takes, to the label
+    the slicer gave it, such as ``Cube (Instance 2)``. ``reading`` is true while
+    the printer reads the file again: the names are then what the server held
+    before, which may belong to an older file of the same name. ``failed`` is
+    true when the last read failed.
+    """
+
+    path: str
+    names: Mapping[int, str]
+    reading: bool = False
+    failed: bool = False
+
+    @classmethod
+    def from_listing(cls, path: str, data: Mapping[str, Any]) -> FileObjects:
+        """Read the objects off the server's answer about one file."""
+        directory = data.get("directory")
+        raw = directory.get("objects") if isinstance(directory, Mapping) else None
+        names: dict[int, str] = {}
+        for item in raw if isinstance(raw, list) else ():
+            if not isinstance(item, Mapping):
+                continue
+            object_id = item.get("id")
+            name = _str(item.get("name"))
+            if isinstance(object_id, int) and not isinstance(object_id, bool) and name:
+                names[object_id] = name
+        return cls(
+            path=path,
+            names=names,
+            reading=data.get("reading") is True,
+            failed=isinstance(data.get("fault"), Mapping),
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class JobSummary:
     """The print a device last reported."""
@@ -396,6 +483,10 @@ class JobSummary:
     progress: float
     time_remaining_ms: int
     running: bool
+    # The objects the printer can skip one by one, and how many it reported,
+    # which can be more than the server keeps. Both ``None`` when it said nothing.
+    objects: tuple[JobObject, ...] | None = None
+    object_count: int | None = None
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> JobSummary:
@@ -407,6 +498,8 @@ class JobSummary:
             progress=float(data.get("progress", 0)),
             time_remaining_ms=int(data.get("time_remaining_ms", 0)),
             running=bool(data.get("running", False)),
+            objects=job_objects(data.get("objects")),
+            object_count=_int(data.get("object_count")),
         )
 
 
@@ -650,6 +743,29 @@ class Device:
     def dialog(self) -> Dialog | None:
         """The dialog the printer waits on a person to answer, if one is up."""
         return Dialog.from_state(self.state)
+
+    @property
+    def job_objects(self) -> tuple[JobObject, ...] | None:
+        """The objects of the current or last print that can be skipped one by one.
+
+        The state tree carries what the printer reported last, and the print
+        record what the server kept of it. ``None`` when the printer said
+        nothing about objects. Prusa firmware keeps the set after a print ends,
+        until the next print starts.
+        """
+        if _JOB_OBJECTS in self.state:
+            return job_objects(self.state[_JOB_OBJECTS])
+        if self.job is not None and (self.job_path is None or self.job.path == self.job_path):
+            return self.job.objects
+        return None
+
+    @property
+    def job_id(self) -> str | None:
+        """The machine's number for the print it reports, as text."""
+        value = self.state.get("/job/id")
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            return None
+        return str(value)
 
     @property
     def job_name(self) -> str | None:

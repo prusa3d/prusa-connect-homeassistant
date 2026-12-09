@@ -29,6 +29,20 @@ class FakeServer:
         self.devices: list[dict[str, Any]] = load("devices.json")["items"]
         self.commands: list[tuple[str, dict[str, Any]]] = []
         self.history_requests: list[tuple[str, dict[str, str]]] = []
+        self.file_requests: list[tuple[str, dict[str, str]]] = []
+        self.file_answer: dict[str, Any] = {
+            "directory": {
+                "path": "usb/tangle.bgcode",
+                "name": "TANGLE~1.BGC",
+                "folder": False,
+                "objects": [
+                    {"id": 0, "name": "Cube", "outline": [{"x": 10, "y": 10}]},
+                    {"id": 2, "name": "Cube (Instance 2)", "outline": None},
+                    {"id": "3", "name": "Not a number"},
+                ],
+            },
+            "items": [],
+        }
         self.queue_installed = True
         self.queue_requests: list[tuple[str, str, Any]] = []
         # A problem the queue's actions answer instead: status, code and detail.
@@ -50,6 +64,7 @@ class FakeServer:
         app.router.add_get("/api/v1/devices", self.list_devices)
         app.router.add_get("/api/v1/devices/{id}", self.get_device)
         app.router.add_get("/api/v1/devices/{id}/jobs/history", self.job_history)
+        app.router.add_get("/api/v1/devices/{id}/files", self.files)
         queue = "/api/v1/modules/com.github.aux.prusa3d.simple-queue"
         app.router.add_get(f"{queue}/queues", self.queues)
         app.router.add_post(f"{queue}/printers/{{id}}/start", self.queue_action)
@@ -124,6 +139,12 @@ class FakeServer:
             if device["id"] == request.match_info["id"]:
                 return web.json_response(device)
         return self._problem(404, "core.devices/NOT_FOUND")
+
+    async def files(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return self._problem(401, "core.auth/TOKEN_INVALID")
+        self.file_requests.append((request.match_info["id"], dict(request.query)))
+        return web.json_response(self.file_answer)
 
     async def job_history(self, request: web.Request) -> web.Response:
         if not self._authorized(request):

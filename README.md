@@ -138,7 +138,7 @@ history.
 | Device | Entities |
 |---|---|
 | Server (hub) | Device only: version and a link to the web app |
-| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, last print (how the most recent print ended, with the last ten in a `history` attribute), print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target and print speed numbers, prompt (what the printer shows while it waits for a person, with its buttons in attributes) |
+| Printer | State (enum, build volume as attributes), progress, time remaining, finish time, file, last print (how the most recent print ended, with the last ten in a `history` attribute), print time (disabled by default), bed temperature, X/Y/Z position (diagnostic, disabled by default), connected (diagnostic), pause / resume / stop buttons, bed target and print speed numbers, prompt (what the printer shows while it waits for a person, with its buttons in attributes), objects (how many objects the print has that can be cancelled one by one, each with its id, name and state in an `objects` attribute) |
 | Head `/tools/<n>` | Nozzle temperature, nozzle target (number, `0` switches the heater off), active, material (heads without a feeder), nozzle diameter, high-flow and hardened nozzle, print and heatbreak fan speed (diagnostic) |
 | Feeder (MMU) on a head | Feeder progress code and current operation (diagnostic) |
 | Feeder slot `/tools/<n>.<k>` | Material, active |
@@ -192,6 +192,20 @@ action: prusa_connect.answer_prompt
 data:
   entity_id: sensor.mk4s_prompt
   button: Continue
+```
+
+`prusa_connect.cancel_object` has the printer skip one object of its print for the rest of the print and
+finish the others, as the object list on Prusa Connect's printer page does. The print's file must label its
+objects (PrusaSlicer's *Label objects*). It names the printer's *Objects* sensor and an object, by the id or
+the name the sensor's `objects` attribute gives it. Prusa firmware reports the objects without names, so
+the names are the ones the slicer wrote in the file, read from the printer once for each print. A name the
+slicer gave more than one object, such as two copies of one part, has to be named by its id:
+
+```yaml
+action: prusa_connect.cancel_object
+data:
+  entity_id: sensor.core_one_objects
+  object: 2
 ```
 
 ### Known limitations

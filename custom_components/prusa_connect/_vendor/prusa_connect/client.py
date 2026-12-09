@@ -29,6 +29,7 @@ from .models import (
     ARG_TOOL,
     EVENT_AUTH_EXPIRED,
     SIMPLE_QUEUE,
+    VERB_CANCEL_OBJECT,
     VERB_DIALOG_ACTION,
     VERB_PAUSE_PRINT,
     VERB_RESUME_PRINT,
@@ -44,6 +45,7 @@ from .models import (
     DeviceJob,
     DeviceStates,
     Event,
+    FileObjects,
     Health,
     PrinterQueue,
     SetupStatus,
@@ -293,6 +295,21 @@ class PrusaConnect:
         """One device record."""
         return Device.from_dict(await self._json("GET", f"{API}/devices/{device_id}"))
 
+    async def file_objects(self, device_id: str, path: str, *, refresh: bool = False) -> FileObjects:
+        """The objects one print file on a printer labels, with their names.
+
+        ``path`` is the file as the printer names it, such as the job path
+        ``/usb/part.bgcode``. The server answers at once with what it holds;
+        ``refresh`` has the printer read the file again, and the answer then
+        says ``reading`` until that read lands. Needs operate on the printer.
+        """
+        listing_path = path.lstrip("/")
+        params = {"path": listing_path}
+        if refresh:
+            params["refresh"] = "true"
+        data = await self._json("GET", f"{API}/devices/{device_id}/files", params=params)
+        return FileObjects.from_listing(listing_path, data if isinstance(data, Mapping) else {})
+
     async def job_history(self, device_id: str, limit: int = 10) -> list[DeviceJob]:
         """The most recent prints that ended on a device, newest first.
 
@@ -395,6 +412,10 @@ class PrusaConnect:
     async def answer_dialog(self, device_id: str, dialog_id: int, button: str) -> CommandResult:
         """Press a button of the dialog a printer shows, by the button's label."""
         return await self.command(device_id, VERB_DIALOG_ACTION, {"dialog_id": dialog_id, "button": button})
+
+    async def cancel_object(self, device_id: str, object_id: int) -> CommandResult:
+        """Have the printer skip one object for the rest of the print."""
+        return await self.command(device_id, VERB_CANCEL_OBJECT, {"id": object_id})
 
     async def set_bed_temperature(self, device: Device, celsius: float) -> CommandResult:
         """Set the bed target. ``0`` switches the heater off."""

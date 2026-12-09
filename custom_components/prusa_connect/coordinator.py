@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -23,6 +23,8 @@ from .const import (
     DOMAIN,
     FALLBACK_REFRESH,
     HISTORY_LENGTH,
+    OBJECT_NAMES_TRIES,
+    OBJECT_NAMES_WAIT,
     QUEUE_REFRESH,
     STREAM_RESTART_DELAY,
 )
@@ -59,6 +61,22 @@ type PrusaConnectConfigEntry = ConfigEntry[PrusaConnectCoordinator]
 _REFETCH_EVENTS = frozenset({EVENT_ARRIVED, EVENT_RECORD, EVENT_JOB_STARTED, EVENT_JOB_SETTLED})
 
 
+def print_key(device: Device) -> str | None:
+    """What tells one print of a printer from the next: the job number and the file."""
+    path = device.job_path
+    if path is None:
+        return None
+    return f"{device.job_id or ''}:{path}"
+
+
+@dataclass(frozen=True)
+class ObjectNames:
+    """The names a print's file gives its objects, by object id, for one print."""
+
+    print_key: str
+    names: Mapping[int, str]
+
+
 @dataclass
 class FleetData:
     """What the coordinator holds: every device and camera the token sees.
@@ -66,13 +84,16 @@ class FleetData:
     ``history`` holds the ended prints of each printer whose history the server
     answered, newest first. A printer is missing from it when the server keeps
     no history it may read. ``queues`` holds each printer's print queue, and is
-    empty on a server without the simple-queue extension.
+    empty on a server without the simple-queue extension. ``object_names``
+    holds the names the file of each printer's print gives its objects, read
+    from the printer, because Prusa firmware reports the objects without them.
     """
 
     devices: dict[str, Device] = field(default_factory=dict)
     cameras: dict[str, Camera] = field(default_factory=dict)
     history: dict[str, list[DeviceJob]] = field(default_factory=dict)
     queues: dict[str, PrinterQueue] = field(default_factory=dict)
+    object_names: dict[str, ObjectNames] = field(default_factory=dict)
 
 
 class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
@@ -114,6 +135,10 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
         # Devices the stream mentions that the listing does not carry, such
         # as a device of another kind. They are not fetched again and again.
         self._ignored_ids: set[str] = set()
+        # Printers whose object names are being read, and the prints whose
+        # names could not be read: those wait for the next full refresh.
+        self._names_reading: set[str] = set()
+        self._names_failed: set[tuple[str, str]] = set()
 
     async def _async_setup(self) -> None:
         """Read what does not change while the server runs."""
@@ -152,7 +177,10 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
             cameras={c.name: c for c in cameras},
             history=history,
             queues=queues,
+            # Names are read once for each print, and a refresh keeps them.
+            object_names=dict(self.data.object_names) if self.data else {},
         )
+        self._names_failed.clear()
         self._sync_device_registry(data)
         return data
 
@@ -224,6 +252,84 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
         """Run an action on a printer's queue and show the queue it answers with."""
         queue = await action(self.client)
         self.data.queues[queue.device_id] = queue
+        self.async_set_updated_data(self.data)
+
+    # -- object names ----------------------------------------------------
+
+    def object_names(self, device: Device) -> Mapping[int, str]:
+        """The names the file of the printer's print gives its objects, by id."""
+        held = self.data.object_names.get(device.id)
+        if held is None or held.print_key != print_key(device):
+            return {}
+        return held.names
+
+    @callback
+    def async_update_listeners(self) -> None:
+        """Write the entities, then read the object names of any new print."""
+        super().async_update_listeners()
+        if self.last_update_success and self.data is not None:
+            self._want_object_names()
+
+    @callback
+    def _want_object_names(self) -> None:
+        """Start reading the object names of each print that has objects and no names yet.
+
+        The names come from the file on the printer, so they are read only for a
+        printer that is connected and that this token may operate, which the
+        server's files route asks for.
+        """
+        for device in self.data.devices.values():
+            key = print_key(device)
+            path = device.job_path
+            if (
+                key is None
+                or path is None
+                or not device.job_objects
+                or not device.connected
+                or not device.may("operate")
+                or device.id in self._names_reading
+                or (device.id, key) in self._names_failed
+            ):
+                continue
+            held = self.data.object_names.get(device.id)
+            if held is not None and held.print_key == key:
+                continue
+            self._names_reading.add(device.id)
+            self.config_entry.async_create_task(
+                self.hass,
+                self._async_read_object_names(device.id, key, path),
+                f"{DOMAIN} object names {device.id}",
+                eager_start=False,
+            )
+
+    async def _async_read_object_names(self, device_id: str, key: str, path: str) -> None:
+        """Have the printer read the print's file again, and keep the names it labels.
+
+        The printer reads the file again because a file sent again under the
+        same name keeps its path and can change its objects.
+        """
+        try:
+            found = await self.client.file_objects(device_id, path, refresh=True)
+            for _ in range(OBJECT_NAMES_TRIES):
+                if not found.reading:
+                    break
+                await asyncio.sleep(OBJECT_NAMES_WAIT)
+                found = await self.client.file_objects(device_id, path)
+        except AuthenticationError:
+            self.config_entry.async_start_reauth(self.hass)
+            return
+        except PrusaConnectError as err:
+            _LOGGER.debug("Reading the object names of %s failed: %s", path, err)
+            self._names_failed.add((device_id, key))
+            return
+        finally:
+            self._names_reading.discard(device_id)
+        if found.reading or found.failed:
+            # Still reading, or the read failed: the names may be an older file's.
+            _LOGGER.debug("The printer did not read the object names of %s", path)
+            self._names_failed.add((device_id, key))
+            return
+        self.data.object_names[device_id] = ObjectNames(key, dict(found.names))
         self.async_set_updated_data(self.data)
 
     # -- device registry -------------------------------------------------
