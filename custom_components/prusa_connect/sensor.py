@@ -482,14 +482,17 @@ class PromptSensor(PrusaConnectEntity, SensorEntity):
 class ObjectsSensor(PrusaConnectEntity, SensorEntity):
     """How many objects the print has that the printer can skip one by one.
 
-    The ``objects`` attribute lists each of them by id, with its name and
-    whether the printer skips it, and is left out of the recorder. The printer
+    The ``objects`` attribute lists each of them by id, with its name, whether
+    the printer skips it and its outline on the bed (``[x, y]`` points in
+    millimetres from the bed's origin, ``None`` when the file gives none), and
+    is left out of the recorder. The printer
     keeps the set after the print ends, until the next print starts. The state
     is unknown while the printer has said nothing about objects, and 0 for a
     print whose file labels none. ``prusa_connect.cancel_object`` skips one.
 
-    Prusa firmware reports the objects without names, so the names are the
-    ones the slicer wrote in the file, read from the printer once per print.
+    Prusa firmware reports the objects without names, so the names and the
+    outlines are the ones the slicer wrote in the file, read from the printer
+    once per print.
     """
 
     _attr_translation_key = "objects"
@@ -513,10 +516,25 @@ class ObjectsSensor(PrusaConnectEntity, SensorEntity):
         device, objects = self.device, self._objects
         if device is None or objects is None:
             return None
-        names = self.coordinator.object_names(device)
+        labels = self.coordinator.object_labels(device)
+        names = labels.names if labels else {}
+        outlines = labels.outlines if labels else {}
         return {
             "cancelled": sum(1 for o in objects if o.cancelled),
             "objects": [
-                {"id": o.id, "name": o.name or names.get(o.id), "cancelled": o.cancelled} for o in objects
+                {
+                    "id": o.id,
+                    "name": o.name or names.get(o.id),
+                    "cancelled": o.cancelled,
+                    "outline": _outline(outlines.get(o.id)),
+                }
+                for o in objects
             ],
         }
+
+
+def _outline(points: tuple[tuple[float, float], ...] | None) -> list[list[float]] | None:
+    """An outline as ``[x, y]`` pairs to a tenth of a millimetre, enough to draw it."""
+    if not points:
+        return None
+    return [[round(x, 1), round(y, 1)] for x, y in points]

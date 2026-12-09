@@ -95,6 +95,8 @@ async def test_file_objects(make_client: Make, fake: FakeServer) -> None:
     assert objects.path == "usb/tangle.bgcode"
     # An entry without a numeric id is left out.
     assert objects.names == {0: "Cube", 2: "Cube (Instance 2)"}
+    # An object the file gives no outline has none.
+    assert objects.outlines == {0: ((10.0, 10.0), (20.0, 10.0), (15.0, 18.5))}
     assert not objects.reading
     assert not objects.failed
 

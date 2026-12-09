@@ -70,11 +70,16 @@ def print_key(device: Device) -> str | None:
 
 
 @dataclass(frozen=True)
-class ObjectNames:
-    """The names a print's file gives its objects, by object id, for one print."""
+class ObjectLabels:
+    """What a print's file says of its objects, by object id, for one print.
+
+    ``names`` are the slicer's labels, and ``outlines`` each object's outline on
+    the bed as ``(x, y)`` points in millimetres from the bed's origin.
+    """
 
     print_key: str
     names: Mapping[int, str]
+    outlines: Mapping[int, tuple[tuple[float, float], ...]]
 
 
 @dataclass
@@ -84,16 +89,17 @@ class FleetData:
     ``history`` holds the ended prints of each printer whose history the server
     answered, newest first. A printer is missing from it when the server keeps
     no history it may read. ``queues`` holds each printer's print queue, and is
-    empty on a server without the simple-queue extension. ``object_names``
-    holds the names the file of each printer's print gives its objects, read
-    from the printer, because Prusa firmware reports the objects without them.
+    empty on a server without the simple-queue extension. ``object_labels``
+    holds the names and outlines the file of each printer's print gives its
+    objects, read from the printer, because Prusa firmware reports the objects
+    without them.
     """
 
     devices: dict[str, Device] = field(default_factory=dict)
     cameras: dict[str, Camera] = field(default_factory=dict)
     history: dict[str, list[DeviceJob]] = field(default_factory=dict)
     queues: dict[str, PrinterQueue] = field(default_factory=dict)
-    object_names: dict[str, ObjectNames] = field(default_factory=dict)
+    object_labels: dict[str, ObjectLabels] = field(default_factory=dict)
 
 
 class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
@@ -177,8 +183,8 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
             cameras={c.name: c for c in cameras},
             history=history,
             queues=queues,
-            # Names are read once for each print, and a refresh keeps them.
-            object_names=dict(self.data.object_names) if self.data else {},
+            # Labels are read once for each print, and a refresh keeps them.
+            object_labels=dict(self.data.object_labels) if self.data else {},
         )
         self._names_failed.clear()
         self._sync_device_registry(data)
@@ -256,12 +262,17 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
 
     # -- object names ----------------------------------------------------
 
+    def object_labels(self, device: Device) -> ObjectLabels | None:
+        """The names and outlines the file of the printer's print gives its objects."""
+        held = self.data.object_labels.get(device.id)
+        if held is None or held.print_key != print_key(device):
+            return None
+        return held
+
     def object_names(self, device: Device) -> Mapping[int, str]:
         """The names the file of the printer's print gives its objects, by id."""
-        held = self.data.object_names.get(device.id)
-        if held is None or held.print_key != print_key(device):
-            return {}
-        return held.names
+        held = self.object_labels(device)
+        return held.names if held is not None else {}
 
     @callback
     def async_update_listeners(self) -> None:
@@ -291,7 +302,7 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
                 or (device.id, key) in self._names_failed
             ):
                 continue
-            held = self.data.object_names.get(device.id)
+            held = self.data.object_labels.get(device.id)
             if held is not None and held.print_key == key:
                 continue
             self._names_reading.add(device.id)
@@ -329,7 +340,7 @@ class PrusaConnectCoordinator(DataUpdateCoordinator[FleetData]):
             _LOGGER.debug("The printer did not read the object names of %s", path)
             self._names_failed.add((device_id, key))
             return
-        self.data.object_names[device_id] = ObjectNames(key, dict(found.names))
+        self.data.object_labels[device_id] = ObjectLabels(key, dict(found.names), dict(found.outlines))
         self.async_set_updated_data(self.data)
 
     # -- device registry -------------------------------------------------

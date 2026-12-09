@@ -36,7 +36,11 @@ class FakeServer:
                 "name": "TANGLE~1.BGC",
                 "folder": False,
                 "objects": [
-                    {"id": 0, "name": "Cube", "outline": [{"x": 10, "y": 10}]},
+                    {
+                        "id": 0,
+                        "name": "Cube",
+                        "outline": [{"x": 10, "y": 10}, {"x": 20, "y": 10}, {"x": 15, "y": 18.5}, {"x": 1}],
+                    },
                     {"id": 2, "name": "Cube (Instance 2)", "outline": None},
                     {"id": "3", "name": "Not a number"},
                 ],

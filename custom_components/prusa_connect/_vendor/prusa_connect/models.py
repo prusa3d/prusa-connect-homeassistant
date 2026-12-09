@@ -435,19 +435,34 @@ def job_objects(value: Any) -> tuple[JobObject, ...] | None:
     return tuple(by_id[i] for i in sorted(by_id))
 
 
+def _outline(value: Any) -> tuple[tuple[float, float], ...]:
+    """The points of one outline, leaving out any that is not a pair of numbers."""
+    points: list[tuple[float, float]] = []
+    for point in value if isinstance(value, list) else ():
+        if not isinstance(point, Mapping):
+            continue
+        x, y = _float(point.get("x")), _float(point.get("y"))
+        if x is not None and y is not None:
+            points.append((x, y))
+    return tuple(points)
+
+
 @dataclass(frozen=True, slots=True)
 class FileObjects:
     """The objects a print file labels, as the printer read them out of its header.
 
     ``names`` maps each object's id, the one the cancel verb takes, to the label
-    the slicer gave it, such as ``Cube (Instance 2)``. ``reading`` is true while
-    the printer reads the file again: the names are then what the server held
-    before, which may belong to an older file of the same name. ``failed`` is
-    true when the last read failed.
+    the slicer gave it, such as ``Cube (Instance 2)``. ``outlines`` maps it to
+    the object's outline on the bed, as ``(x, y)`` points in millimetres from
+    the bed's origin, for the objects the file outlines. ``reading`` is true
+    while the printer reads the file again: the objects are then what the
+    server held before, which may belong to an older file of the same name.
+    ``failed`` is true when the last read failed.
     """
 
     path: str
     names: Mapping[int, str]
+    outlines: Mapping[int, tuple[tuple[float, float], ...]] = field(default_factory=dict)
     reading: bool = False
     failed: bool = False
 
@@ -457,16 +472,23 @@ class FileObjects:
         directory = data.get("directory")
         raw = directory.get("objects") if isinstance(directory, Mapping) else None
         names: dict[int, str] = {}
+        outlines: dict[int, tuple[tuple[float, float], ...]] = {}
         for item in raw if isinstance(raw, list) else ():
             if not isinstance(item, Mapping):
                 continue
             object_id = item.get("id")
+            if isinstance(object_id, bool) or not isinstance(object_id, int):
+                continue
             name = _str(item.get("name"))
-            if isinstance(object_id, int) and not isinstance(object_id, bool) and name:
+            if name:
                 names[object_id] = name
+            outline = _outline(item.get("outline"))
+            if outline:
+                outlines[object_id] = outline
         return cls(
             path=path,
             names=names,
+            outlines=outlines,
             reading=data.get("reading") is True,
             failed=isinstance(data.get("fault"), Mapping),
         )

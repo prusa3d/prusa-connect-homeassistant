@@ -30,7 +30,11 @@ LISTING = {
     "directory": {
         "path": "usb/tangle.bgcode",
         "objects": [
-            {"id": 0, "name": "Cube", "outline": None},
+            {
+                "id": 0,
+                "name": "Cube",
+                "outline": [{"x": 10.04, "y": 20}, {"x": 30, "y": 20}, {"x": 30, "y": 40}],
+            },
             {"id": 1, "name": "Gear", "outline": None},
             {"id": 2, "name": "Cube", "outline": None},
             {"id": 3, "name": "Bracket", "outline": None},
@@ -78,11 +82,12 @@ async def test_objects_sensor(
     assert state.state == "4"
     assert state.attributes["cancelled"] == 1
     # The printer sends no names: they are the slicer's, from the file.
+    # So are the outlines, for the objects the file outlines.
     assert state.attributes["objects"] == [
-        {"id": 0, "name": "Cube", "cancelled": False},
-        {"id": 1, "name": "Gear", "cancelled": True},
-        {"id": 2, "name": "Cube", "cancelled": False},
-        {"id": 3, "name": "Bracket", "cancelled": False},
+        {"id": 0, "name": "Cube", "cancelled": False, "outline": [[10.0, 20.0], [30.0, 20.0], [30.0, 40.0]]},
+        {"id": 1, "name": "Gear", "cancelled": True, "outline": None},
+        {"id": 2, "name": "Cube", "cancelled": False, "outline": None},
+        {"id": 3, "name": "Bracket", "cancelled": False, "outline": None},
     ]
     # The printer reads the file again, once for the print.
     assert mock_client.file_calls == [(CORE_ONE, "/usb/tangle.bgcode", True)]
@@ -108,7 +113,7 @@ async def test_objects_sensor(
     await _settle(hass)
     state = _state(hass)
     assert state.state == "1"
-    assert state.attributes["objects"] == [{"id": 0, "name": None, "cancelled": False}]
+    assert state.attributes["objects"] == [{"id": 0, "name": None, "cancelled": False, "outline": None}]
     assert len(mock_client.file_calls) == 2
 
     # The printer forgets the set when it starts a print it says nothing about.
