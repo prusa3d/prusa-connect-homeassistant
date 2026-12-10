@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import random
+import re
 from collections.abc import AsyncIterator, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -27,6 +28,8 @@ from .exceptions import (
 from .models import (
     ARG_TOOL,
     EVENT_AUTH_EXPIRED,
+    SIMPLE_QUEUE,
+    VERB_DIALOG_ACTION,
     VERB_PAUSE_PRINT,
     VERB_RESUME_PRINT,
     VERB_SET_BED_TEMPERATURE,
@@ -38,9 +41,11 @@ from .models import (
     Camera,
     CommandResult,
     Device,
+    DeviceJob,
     DeviceStates,
     Event,
     Health,
+    PrinterQueue,
     SetupStatus,
     Snapshot,
     StreamConnected,
@@ -52,6 +57,12 @@ from .tls import fingerprint_to_bytes
 _LOGGER = logging.getLogger(__name__)
 
 API = "/api/v1"
+QUEUE_API = f"{API}/modules/{SIMPLE_QUEUE}"
+# What the queue answers when the printer itself would not carry out a start
+# or a ready. Its detail ends with the printer's own words, such as
+# "core.printer/COMMAND_REFUSED: Can't print now (command 01M…)".
+QUEUE_SEND_FAILED = "simple-queue/SEND_FAILED"
+_PRINTER_WORDS = re.compile(r"COMMAND_REFUSED: (?P<reason>.+?)(?: \(command [^)]*\))?$")
 DEFAULT_TIMEOUT = 10.0
 # The stream writes a keep-alive frame while idle. A read that waits longer
 # than this treats the connection as dead and reconnects.
@@ -282,6 +293,69 @@ class PrusaConnect:
         """One device record."""
         return Device.from_dict(await self._json("GET", f"{API}/devices/{device_id}"))
 
+    async def job_history(self, device_id: str, limit: int = 10) -> list[DeviceJob]:
+        """The most recent prints that ended on a device, newest first.
+
+        One page of at most ``limit`` prints; the server caps a larger value.
+        """
+        data = await self._json(
+            "GET", f"{API}/devices/{device_id}/jobs/history", params={"limit": str(limit)}
+        )
+        return [DeviceJob.from_dict(item) for item in data.get("items") or []]
+
+    # -- print queue (the simple-queue extension) --------------------------
+
+    async def queues(self) -> dict[str, PrinterQueue]:
+        """Every printer's queue the token may see, by device id.
+
+        A server without the extension answers ``NotFoundError``.
+        """
+        data = await self._json("GET", f"{QUEUE_API}/queues")
+        queues = (PrinterQueue.from_dict(item) for item in data.get("queues") or [])
+        return {queue.device_id: queue for queue in queues}
+
+    async def queue_start(self, device_id: str) -> PrinterQueue:
+        """Print the next file of a printer's queue now.
+
+        A printer that won't start it raises ``CommandRefusedError`` with its own words.
+        """
+        data = await self._queue_command(f"{QUEUE_API}/printers/{device_id}/start", None)
+        return PrinterQueue.from_dict(data)
+
+    async def queue_set_ready(self, device_id: str, ready: bool = True) -> PrinterQueue:
+        """Tell the printer its bed is clear, or take that back.
+
+        A printer that won't take it raises ``CommandRefusedError`` with its own words.
+        """
+        data = await self._queue_command(f"{QUEUE_API}/printers/{device_id}/ready", {"ready": ready})
+        return PrinterQueue.from_dict(data)
+
+    async def _queue_command(self, path: str, body: Mapping[str, Any] | None) -> Any:
+        try:
+            return await self._json("POST", path, body=body)
+        except ApiError as err:
+            if err.code != QUEUE_SEND_FAILED:
+                raise
+            detail = err.detail or err.title or ""
+            words = _PRINTER_WORDS.search(detail)
+            raise CommandRefusedError(
+                err.code, fault_code=err.code, machine_reason=words["reason"] if words else detail or None
+            ) from err
+
+    async def queue_move(self, device_id: str, entry_id: str, position: int) -> PrinterQueue:
+        """Put a waiting file at a new place among the waiting files, ``0`` being the next.
+
+        A place past the end is the end.
+        """
+        path = f"{QUEUE_API}/printers/{device_id}/entries/{entry_id}/move"
+        data = await self._json("POST", path, body={"position": position})
+        return PrinterQueue.from_dict(data)
+
+    async def queue_remove(self, device_id: str, entry_id: str) -> PrinterQueue:
+        """Take a waiting file off a printer's queue."""
+        data = await self._json("DELETE", f"{QUEUE_API}/printers/{device_id}/entries/{entry_id}")
+        return PrinterQueue.from_dict(data)
+
     # -- commands ----------------------------------------------------------
 
     async def command(
@@ -317,6 +391,10 @@ class PrusaConnect:
 
     async def stop_print(self, device_id: str) -> CommandResult:
         return await self.command(device_id, VERB_STOP_PRINT)
+
+    async def answer_dialog(self, device_id: str, dialog_id: int, button: str) -> CommandResult:
+        """Press a button of the dialog a printer shows, by the button's label."""
+        return await self.command(device_id, VERB_DIALOG_ACTION, {"dialog_id": dialog_id, "button": button})
 
     async def set_bed_temperature(self, device: Device, celsius: float) -> CommandResult:
         """Set the bed target. ``0`` switches the heater off."""

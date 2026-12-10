@@ -35,9 +35,12 @@ from .entity import (
     enabled_heads,
     enabled_slots,
 )
-from .library import Device, Tool
+from .library import VERB_DIALOG_ACTION, Device, DeviceJob, Dialog, PrinterQueue, QueueEntry, Tool
 
 PARALLEL_UPDATES = 0
+
+# How a print can end, as the server records it.
+JOB_OUTCOMES = ("finished", "failed", "cancelled", "unknown")
 
 
 def _job_value[T](getter: Callable[[Device], T | None]) -> Callable[[Device], T | None]:
@@ -211,6 +214,12 @@ SLOT_SENSORS: tuple[ToolSensorDescription, ...] = (
 
 def _entities(coordinator: PrusaConnectCoordinator, device: Device) -> Iterator[Entity]:
     yield PrinterStateSensor(coordinator, device)
+    if device.id in coordinator.data.history:
+        yield LastPrintSensor(coordinator, device)
+    if device.id in coordinator.data.queues:
+        yield QueueSensor(coordinator, device)
+    if device.supports(VERB_DIALOG_ACTION) or device.dialog is not None:
+        yield PromptSensor(coordinator, device)
     for description in PRINTER_SENSORS:
         if description.exists_fn(device):
             yield PrinterSensor(coordinator, device, description)
@@ -307,4 +316,152 @@ class PrinterStateSensor(PrusaConnectEntity, SensorEntity):
             "build_volume_x": volume.x_mm,
             "build_volume_y": volume.y_mm,
             "build_volume_z": volume.z_mm,
+        }
+
+
+def _job_attributes(job: DeviceJob) -> dict[str, Any]:
+    duration = job.duration
+    return {
+        "file": job.name,
+        "outcome": job.outcome,
+        "progress": job.progress,
+        "started": job.started.isoformat() if job.started else None,
+        "ended": job.ended.isoformat() if job.ended else None,
+        "duration": round(duration) if duration is not None else None,
+    }
+
+
+class LastPrintSensor(PrusaConnectEntity, SensorEntity):
+    """How the most recent print that ended went, with the prints before it.
+
+    The ``history`` attribute lists the recent prints, newest first, and is
+    left out of the recorder: the server keeps the history itself.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_translation_key = "last_print"
+    _unrecorded_attributes = frozenset({"history"})
+
+    def __init__(self, coordinator: PrusaConnectCoordinator, device: Device) -> None:
+        super().__init__(coordinator, device, "last_print")
+        self._attr_options = list(JOB_OUTCOMES)
+
+    @property
+    def available(self) -> bool:
+        # A record of past prints holds while the printer is away.
+        return self.coordinator.last_update_success and self.device is not None
+
+    @property
+    def _history(self) -> list[DeviceJob]:
+        return self.coordinator.data.history.get(self.device_id, [])
+
+    @property
+    def native_value(self) -> str | None:
+        history = self._history
+        if not history:
+            return None
+        outcome = history[0].outcome
+        return outcome if outcome in JOB_OUTCOMES else "unknown"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        history = self._history
+        if not history:
+            return None
+        return {**_job_attributes(history[0]), "history": [_job_attributes(job) for job in history]}
+
+
+def _entry_attributes(entry: QueueEntry) -> dict[str, Any]:
+    return {
+        "id": entry.id,
+        "file": entry.name,
+        "state": entry.state,
+        "note": entry.note,
+        "added": entry.added_at.isoformat() if entry.added_at else None,
+        "estimated": entry.estimated_seconds,
+        "material": entry.material,
+    }
+
+
+class QueueSensor(PrusaConnectEntity, SensorEntity):
+    """How many files wait on the printer's print queue, with the queue itself.
+
+    The ``entries`` attribute lists the file on its way or printing first, then
+    the waiting files in the order they print, and is left out of the recorder.
+    """
+
+    _attr_translation_key = "queue"
+    _unrecorded_attributes = frozenset({"entries"})
+
+    def __init__(self, coordinator: PrusaConnectCoordinator, device: Device) -> None:
+        super().__init__(coordinator, device, "queue")
+
+    @property
+    def available(self) -> bool:
+        # The queue is kept on the server while the printer is away.
+        return self.coordinator.last_update_success and self._queue is not None
+
+    @property
+    def _queue(self) -> PrinterQueue | None:
+        return self.coordinator.data.queues.get(self.device_id)
+
+    @property
+    def native_value(self) -> int | None:
+        queue = self._queue
+        return len(queue.waiting) if queue else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        queue = self._queue
+        if queue is None:
+            return None
+        active, waiting = queue.active, queue.waiting
+        shown = (active, *waiting) if active else waiting
+        return {
+            "next": waiting[0].name if waiting else None,
+            "printing": active.name if active else None,
+            "ready": queue.ready,
+            "starts_alone": queue.starts_alone,
+            "entries": [_entry_attributes(entry) for entry in shown],
+        }
+
+
+class PromptSensor(PrusaConnectEntity, SensorEntity):
+    """The prompt the printer shows while it waits for a person, with its buttons.
+
+    The state is the prompt's title, or its text when it has none, and unknown
+    while no prompt is up. ``prusa_connect.answer_prompt`` presses one of the
+    buttons the ``buttons`` attribute lists, by its name or by the label the
+    ``labels`` attribute gives it.
+    """
+
+    _attr_translation_key = "prompt"
+
+    def __init__(self, coordinator: PrusaConnectCoordinator, device: Device) -> None:
+        super().__init__(coordinator, device, "prompt")
+
+    @property
+    def _dialog(self) -> Dialog | None:
+        device = self.device
+        return device.dialog if device else None
+
+    @property
+    def native_value(self) -> str | None:
+        dialog = self._dialog
+        if dialog is None:
+            return None
+        # A state holds at most 255 characters.
+        return (dialog.title or dialog.text or dialog.code or f"#{dialog.id}")[:255]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        dialog = self._dialog
+        if dialog is None:
+            return None
+        return {
+            "text": dialog.text,
+            "code": dialog.code,
+            "buttons": list(dialog.buttons),
+            "labels": list(dialog.labels),
+            "dialog_id": dialog.id,
         }

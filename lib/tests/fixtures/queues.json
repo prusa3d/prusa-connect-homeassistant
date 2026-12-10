@@ -1,0 +1,84 @@
+{
+  "queues": [
+    {
+      "device_id": "637d5756-4645-4a08-906f-e8dbb9afc56f",
+      "printer": {
+        "name": "CoreOne-demo-01",
+        "model": "COREONE",
+        "state": "PRINTING",
+        "connected": true,
+        "can_be_ready": true,
+        "free": false,
+        "ready": false,
+        "paused": false
+      },
+      "entries": [
+        {
+          "id": "0193b0aa-0000-7000-8000-000000000001",
+          "storage": "local",
+          "path": "parts/tangle.bgcode",
+          "name": "tangle.bgcode",
+          "added_by": "user:aaron",
+          "added_at": "2026-12-03T10:00:00Z",
+          "state": "printing",
+          "changed_at": "2026-12-03T10:00:00Z",
+          "estimated_seconds": 5400,
+          "material": "PLA",
+          "landing": "usb/tangle.bgcode",
+          "attempts": 1
+        },
+        {
+          "id": "0193b0aa-0000-7000-8000-000000000002",
+          "storage": "local",
+          "path": "parts/bracket_0.4n_PETG.bgcode",
+          "name": "bracket_0.4n_PETG.bgcode",
+          "added_by": "user:aaron",
+          "added_at": "2026-12-03T10:05:00Z",
+          "state": "waiting",
+          "changed_at": "2026-12-03T10:05:00Z",
+          "estimated_seconds": 2700,
+          "material": "PETG"
+        },
+        {
+          "id": "0193b0aa-0000-7000-8000-000000000003",
+          "storage": "local",
+          "path": "parts/clip.bgcode",
+          "name": "clip.bgcode",
+          "added_by": "user:aaron",
+          "added_at": "2026-12-03T10:06:00Z",
+          "state": "waiting",
+          "changed_at": "2026-12-03T10:06:00Z",
+          "note": "send_failed",
+          "detail": "the printer was busy"
+        }
+      ],
+      "starts_alone": false,
+      "may_change": true,
+      "limits": {
+        "max_waiting": 30,
+        "keep_history": 10
+      },
+      "progress": 3,
+      "remaining_seconds": 831
+    },
+    {
+      "device_id": "e34e1d60-3393-4d6b-a709-edb7f01cfaea",
+      "printer": {
+        "name": "XL-demo-03",
+        "model": "XL",
+        "state": "IDLE",
+        "connected": true,
+        "can_be_ready": true,
+        "free": true,
+        "ready": false
+      },
+      "entries": [],
+      "starts_alone": true,
+      "may_change": true,
+      "limits": {
+        "max_waiting": 30,
+        "keep_history": 10
+      }
+    }
+  ]
+}
