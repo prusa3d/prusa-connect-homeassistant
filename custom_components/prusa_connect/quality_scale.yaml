@@ -1,8 +1,6 @@
 rules:
   # Bronze
-  action-setup:
-    status: exempt
-    comment: The integration registers no actions yet.
+  action-setup: done
   appropriate-polling:
     status: done
     comment: Push over the event stream; a five-minute refresh is only a safety net.
@@ -17,9 +15,7 @@ rules:
   dependency-transparency:
     status: todo
     comment: The client library must be published to PyPI from a public repository with CI.
-  docs-actions:
-    status: exempt
-    comment: No actions.
+  docs-actions: done
   docs-high-level-description: done
   docs-installation-instructions: done
   docs-removal-instructions: done

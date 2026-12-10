@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from .printer_texts import BUTTONS, CODES
+
 # Verbs this library knows by name. Every verb is a capability key, and a
 # device lists the ones it accepts in ``capabilities``.
 VERB_PAUSE_PRINT = "core.command.pause_print"
@@ -27,6 +29,10 @@ VERB_STOP_PRINT = "core.command.stop_print"
 VERB_SET_NOZZLE_TEMPERATURE = "core.command.set_nozzle_temperature"
 VERB_SET_BED_TEMPERATURE = "core.command.set_bed_temperature"
 VERB_SET_SPEED = "core.command.set_speed"
+# Presses a button of the dialog a printer shows, named by its label.
+VERB_DIALOG_ACTION = "core.command.dialog_action"
+# Skips one object of the print for the rest of it, by the object's id.
+VERB_CANCEL_OBJECT = "core.command.cancel_object"
 
 # The argument that names the head a per-tool verb addresses. Its value is the
 # 0-based head index, the same number as the head's tool id.
@@ -69,6 +75,15 @@ def _bool(value: Any) -> bool | None:
 
 def _str(value: Any) -> str | None:
     return value if isinstance(value, str) else None
+
+
+def _datetime(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def parse_tool_id(tool_id: str) -> tuple[int, int | None] | None:
@@ -372,6 +387,113 @@ def _tool_from_members(tool_id: str, m: Mapping[str, Any]) -> Tool:
     )
 
 
+_JOB_OBJECTS = "/job/objects"
+
+
+@dataclass(frozen=True, slots=True)
+class JobObject:
+    """One object of a print that the printer can skip while it prints the rest.
+
+    ``id`` is the printer's own number for the object, the one
+    ``core.command.cancel_object`` takes. ``name`` is the printer's label for
+    it, absent for a printer that reports none (Prusa firmware sends none).
+    """
+
+    id: int
+    name: str | None
+    cancelled: bool
+
+    @classmethod
+    def from_dict(cls, data: Any) -> JobObject | None:
+        """One object, or ``None`` for an entry without a numeric id."""
+        if not isinstance(data, Mapping):
+            return None
+        object_id = data.get("id")
+        if isinstance(object_id, bool) or not isinstance(object_id, int):
+            return None
+        return cls(
+            id=object_id,
+            name=_str(data.get("name")) or None,
+            cancelled=data.get("cancelled") is True,
+        )
+
+
+def job_objects(value: Any) -> tuple[JobObject, ...] | None:
+    """The objects of a print, ordered by id, from the array the server reports.
+
+    ``None`` for a value that is not an array: the printer said nothing about
+    objects. An empty tuple is a print with no labelled objects. Two entries
+    for one id keep the later one, as the server does.
+    """
+    if not isinstance(value, list):
+        return None
+    by_id: dict[int, JobObject] = {}
+    for item in value:
+        parsed = JobObject.from_dict(item)
+        if parsed is not None:
+            by_id[parsed.id] = parsed
+    return tuple(by_id[i] for i in sorted(by_id))
+
+
+def _outline(value: Any) -> tuple[tuple[float, float], ...]:
+    """The points of one outline, leaving out any that is not a pair of numbers."""
+    points: list[tuple[float, float]] = []
+    for point in value if isinstance(value, list) else ():
+        if not isinstance(point, Mapping):
+            continue
+        x, y = _float(point.get("x")), _float(point.get("y"))
+        if x is not None and y is not None:
+            points.append((x, y))
+    return tuple(points)
+
+
+@dataclass(frozen=True, slots=True)
+class FileObjects:
+    """The objects a print file labels, as the printer read them out of its header.
+
+    ``names`` maps each object's id, the one the cancel verb takes, to the label
+    the slicer gave it, such as ``Cube (Instance 2)``. ``outlines`` maps it to
+    the object's outline on the bed, as ``(x, y)`` points in millimetres from
+    the bed's origin, for the objects the file outlines. ``reading`` is true
+    while the printer reads the file again: the objects are then what the
+    server held before, which may belong to an older file of the same name.
+    ``failed`` is true when the last read failed.
+    """
+
+    path: str
+    names: Mapping[int, str]
+    outlines: Mapping[int, tuple[tuple[float, float], ...]] = field(default_factory=dict)
+    reading: bool = False
+    failed: bool = False
+
+    @classmethod
+    def from_listing(cls, path: str, data: Mapping[str, Any]) -> FileObjects:
+        """Read the objects off the server's answer about one file."""
+        directory = data.get("directory")
+        raw = directory.get("objects") if isinstance(directory, Mapping) else None
+        names: dict[int, str] = {}
+        outlines: dict[int, tuple[tuple[float, float], ...]] = {}
+        for item in raw if isinstance(raw, list) else ():
+            if not isinstance(item, Mapping):
+                continue
+            object_id = item.get("id")
+            if isinstance(object_id, bool) or not isinstance(object_id, int):
+                continue
+            name = _str(item.get("name"))
+            if name:
+                names[object_id] = name
+            outline = _outline(item.get("outline"))
+            if outline:
+                outlines[object_id] = outline
+        return cls(
+            path=path,
+            names=names,
+            outlines=outlines,
+            reading=data.get("reading") is True,
+            failed=isinstance(data.get("fault"), Mapping),
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class JobSummary:
     """The print a device last reported."""
@@ -383,6 +505,10 @@ class JobSummary:
     progress: float
     time_remaining_ms: int
     running: bool
+    # The objects the printer can skip one by one, and how many it reported,
+    # which can be more than the server keeps. Both ``None`` when it said nothing.
+    objects: tuple[JobObject, ...] | None = None
+    object_count: int | None = None
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> JobSummary:
@@ -394,6 +520,128 @@ class JobSummary:
             progress=float(data.get("progress", 0)),
             time_remaining_ms=int(data.get("time_remaining_ms", 0)),
             running=bool(data.get("running", False)),
+            objects=job_objects(data.get("objects")),
+            object_count=_int(data.get("object_count")),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceJob:
+    """One print the server recorded on a device, as its job history lists it.
+
+    ``ended`` and ``outcome`` are absent while the print runs. ``outcome`` is
+    one of ``finished``, ``failed``, ``cancelled`` and ``unknown``.
+    """
+
+    id: str
+    device_id: str
+    path: str
+    display_name: str
+    state: str
+    progress: float | None
+    started: datetime | None
+    ended: datetime | None
+    outcome: str | None
+
+    @property
+    def name(self) -> str:
+        """The name the machine shows for the file, or the file's own name."""
+        return self.display_name or self.path.rsplit("/", 1)[-1]
+
+    @property
+    def duration(self) -> float | None:
+        """How long the print ran, in seconds, once it has ended."""
+        if self.started is None or self.ended is None:
+            return None
+        return (self.ended - self.started).total_seconds()
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> DeviceJob:
+        return cls(
+            id=str(data.get("id", "")),
+            device_id=str(data.get("device_id", "")),
+            path=str(data.get("path", "")),
+            display_name=str(data.get("display_name", "")),
+            state=str(data.get("state", "")),
+            progress=_float(data.get("progress")),
+            started=_datetime(data.get("started")),
+            ended=_datetime(data.get("ended")),
+            outcome=_str(data.get("outcome")),
+        )
+
+
+# A printer's code: a printer number and three digits that say which error it is.
+_PRINTER_CODE = re.compile(r"(\d{2})(\d{3})")
+# The MMU's number. Its codes are a catalogue of their own.
+_MMU = "04"
+# The codes some printers have words of their own for, such as "17832" (the XL's
+# HEPA filter) for "XX832.p17_41".
+_OWN_WORDS = {
+    printer + key[2:5]: key for key in CODES if ".p" in key for printer in key.split(".p", 1)[1].split("_")
+}
+
+
+def describe_code(code: str | None) -> tuple[str, str | None] | None:
+    """The title and text a printer's screen shows for a code, or ``None`` for one not known.
+
+    A printer sends some dialogs with a code and no words, as Prusa Connect's own
+    screens show them: the words come from Prusa-Error-Codes. Newer firmware
+    raises codes this library has not heard of.
+    """
+    parts = _PRINTER_CODE.fullmatch(code or "")
+    if parts is None:
+        return None
+    candidates = [_OWN_WORDS.get(parts[0], parts[0])]
+    if parts[1] != _MMU:
+        candidates.append(f"XX{parts[2]}")
+    return next((CODES[key] for key in candidates if key in CODES), None)
+
+
+def button_label(button: str) -> str:
+    """What the printer's screen says on a dialog button the firmware names ``button``."""
+    return BUTTONS.get(button, button)
+
+
+@dataclass(frozen=True, slots=True)
+class Dialog:
+    """What a printer shows on its screen while it waits for a person.
+
+    ``title`` and ``text`` are the firmware's words, or the words its screen shows
+    for the code when the printer sent none. ``buttons`` are the names the printer
+    is sent back, ``labels`` what its screen says on them. ``id`` names the dialog
+    when a button of it is pressed with ``core.command.dialog_action``.
+    """
+
+    id: int
+    code: str | None
+    title: str | None
+    text: str | None
+    buttons: tuple[str, ...]
+    labels: tuple[str, ...] = ()
+
+    @classmethod
+    def from_state(cls, state: Mapping[str, Any]) -> Dialog | None:
+        """The open dialog on a state tree, or ``None`` when none is up."""
+        dialog_id = _int(state.get("/dialog/id"))
+        if dialog_id is None or dialog_id <= 0:
+            return None
+        raw_code = state.get("/dialog/code")
+        code = str(raw_code) if isinstance(raw_code, (str, int)) and not isinstance(raw_code, bool) else None
+        raw_buttons = state.get("/dialog/buttons")
+        buttons = tuple(b for b in raw_buttons if isinstance(b, str)) if isinstance(raw_buttons, list) else ()
+        title = _str(state.get("/dialog/title")) or None
+        text = _str(state.get("/dialog/text")) or None
+        described = describe_code(code) if title is None or text is None else None
+        if described is not None:
+            title = title or described[0]
+            text = text or described[1]
+        return cls(
+            id=dialog_id,
+            code=code,
+            title=title,
+            text=text,
+            buttons=buttons,
+            labels=tuple(button_label(b) for b in buttons),
         )
 
 
@@ -512,6 +760,34 @@ class Device:
     @property
     def job_path(self) -> str | None:
         return _str(self.state.get("/job/path"))
+
+    @property
+    def dialog(self) -> Dialog | None:
+        """The dialog the printer waits on a person to answer, if one is up."""
+        return Dialog.from_state(self.state)
+
+    @property
+    def job_objects(self) -> tuple[JobObject, ...] | None:
+        """The objects of the current or last print that can be skipped one by one.
+
+        The state tree carries what the printer reported last, and the print
+        record what the server kept of it. ``None`` when the printer said
+        nothing about objects. Prusa firmware keeps the set after a print ends,
+        until the next print starts.
+        """
+        if _JOB_OBJECTS in self.state:
+            return job_objects(self.state[_JOB_OBJECTS])
+        if self.job is not None and (self.job_path is None or self.job.path == self.job_path):
+            return self.job.objects
+        return None
+
+    @property
+    def job_id(self) -> str | None:
+        """The machine's number for the print it reports, as text."""
+        value = self.state.get("/job/id")
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            return None
+        return str(value)
 
     @property
     def job_name(self) -> str | None:
@@ -690,13 +966,7 @@ class Event:
 
     @property
     def time(self) -> datetime | None:
-        raw = _str(self.envelope.get("time"))
-        if raw is None:
-            return None
-        try:
-            return datetime.fromisoformat(raw)
-        except ValueError:
-            return None
+        return _datetime(self.envelope.get("time"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -714,3 +984,77 @@ class StreamConnected:
 def devices_by_id(devices: Iterable[Device]) -> dict[str, Device]:
     """Index devices by id."""
     return {d.id: d for d in devices}
+
+
+# The namespace Prusa Connect serves the simple-queue extension under, the one
+# it derives from the module path github.com/prusa3d/simple-queue.
+SIMPLE_QUEUE = "com.github.aux.prusa3d.simple-queue"
+
+# The states of a file on a queue. A waiting file has not left for the printer.
+QUEUE_WAITING = "waiting"
+QUEUE_ACTIVE = frozenset({"sending", "printing"})
+
+
+@dataclass(frozen=True, slots=True)
+class QueueEntry:
+    """One file on a printer's queue."""
+
+    id: str
+    name: str
+    path: str
+    state: str
+    added_at: datetime | None
+    note: str | None
+    estimated_seconds: int | None
+    material: str | None
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> QueueEntry:
+        return cls(
+            id=str(data.get("id", "")),
+            name=str(data.get("name", "")),
+            path=str(data.get("path", "")),
+            state=str(data.get("state", "")),
+            added_at=_datetime(data.get("added_at")),
+            note=_str(data.get("note")),
+            estimated_seconds=_int(data.get("estimated_seconds")),
+            material=_str(data.get("material")),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PrinterQueue:
+    """A printer's queue as the simple-queue extension serves it."""
+
+    device_id: str
+    entries: tuple[QueueEntry, ...]
+    may_change: bool
+    starts_alone: bool
+    can_be_ready: bool
+    ready: bool
+    free: bool
+
+    @property
+    def waiting(self) -> tuple[QueueEntry, ...]:
+        """The files that wait, in the order they print."""
+        return tuple(e for e in self.entries if e.state == QUEUE_WAITING)
+
+    @property
+    def active(self) -> QueueEntry | None:
+        """The file from the queue on its way to the printer or printing."""
+        return next((e for e in self.entries if e.state in QUEUE_ACTIVE), None)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> PrinterQueue:
+        printer = data.get("printer")
+        printer = printer if isinstance(printer, Mapping) else {}
+        entries = [e for e in data.get("entries") or () if isinstance(e, Mapping)]
+        return cls(
+            device_id=str(data.get("device_id", "")),
+            entries=tuple(QueueEntry.from_dict(e) for e in entries),
+            may_change=data.get("may_change") is True,
+            starts_alone=data.get("starts_alone") is True,
+            can_be_ready=printer.get("can_be_ready") is True,
+            ready=printer.get("ready") is True,
+            free=printer.get("free") is True,
+        )

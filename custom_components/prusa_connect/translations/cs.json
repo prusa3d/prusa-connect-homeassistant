@@ -167,6 +167,12 @@
       },
       "stop": {
         "name": "Zastavit tisk"
+      },
+      "queue_start": {
+        "name": "Tisknout další"
+      },
+      "queue_ready": {
+        "name": "Nastavit připravenou"
       }
     },
     "camera": {
@@ -208,6 +214,38 @@
           },
           "build_volume_z": {
             "name": "Tiskový prostor Z"
+          }
+        }
+      },
+      "last_print": {
+        "name": "Poslední tisk",
+        "state": {
+          "finished": "Dokončeno",
+          "failed": "Selhalo",
+          "cancelled": "Zrušeno",
+          "unknown": "Neznámé"
+        },
+        "state_attributes": {
+          "file": {
+            "name": "Soubor"
+          },
+          "outcome": {
+            "name": "Výsledek"
+          },
+          "progress": {
+            "name": "Průběh"
+          },
+          "started": {
+            "name": "Začátek"
+          },
+          "ended": {
+            "name": "Konec"
+          },
+          "duration": {
+            "name": "Doba trvání"
+          },
+          "history": {
+            "name": "Historie"
           }
         }
       },
@@ -261,6 +299,54 @@
       },
       "feeder_command": {
         "name": "Nástroj {tool} operace podavače"
+      },
+      "queue": {
+        "name": "Fronta",
+        "state_attributes": {
+          "next": {
+            "name": "Další soubor"
+          },
+          "printing": {
+            "name": "Tiskne se"
+          },
+          "ready": {
+            "name": "Připravena"
+          },
+          "starts_alone": {
+            "name": "Další soubor spouští sama"
+          },
+          "entries": {
+            "name": "Soubory"
+          }
+        }
+      },
+      "prompt": {
+        "name": "Výzva",
+        "state_attributes": {
+          "text": {
+            "name": "Text"
+          },
+          "code": {
+            "name": "Kód"
+          },
+          "buttons": {
+            "name": "Tlačítka"
+          },
+          "dialog_id": {
+            "name": "ID výzvy"
+          }
+        }
+      },
+      "objects": {
+        "name": "Objekty",
+        "state_attributes": {
+          "cancelled": {
+            "name": "Zrušené"
+          },
+          "objects": {
+            "name": "Objekty"
+          }
+        }
       }
     },
     "update": {
@@ -284,6 +370,101 @@
     },
     "command_failed": {
       "message": "Odeslání příkazu selhalo: {error}"
+    },
+    "not_a_queue": {
+      "message": "{entity_id} není senzor Fronta z Prusa Connect"
+    },
+    "not_loaded": {
+      "message": "Položka Prusa Connect tohoto senzoru není načtená"
+    },
+    "not_a_prompt": {
+      "message": "{entity_id} není senzor Výzva z Prusa Connect"
+    },
+    "no_prompt": {
+      "message": "{entity_id} nezobrazuje žádnou výzvu k odpovědi"
+    },
+    "not_a_button": {
+      "message": "Výzva nemá tlačítko {button}; její tlačítka jsou {buttons}"
+    },
+    "not_objects": {
+      "message": "{entity_id} není senzor Objekty z Prusa Connect"
+    },
+    "no_objects": {
+      "message": "Tisk na {entity_id} nemá žádné objekty ke zrušení"
+    },
+    "not_printing": {
+      "message": "Tiskárna může objekt přeskočit jen během tisku"
+    },
+    "not_an_object": {
+      "message": "Tisk nemá objekt {object}"
+    },
+    "ambiguous_object": {
+      "message": "Název {object} má více objektů; zadejte objekt podle ID: {ids}"
+    },
+    "object_cancelled": {
+      "message": "Tiskárna už objekt {object} přeskakuje"
+    }
+  },
+  "services": {
+    "answer_prompt": {
+      "name": "Odpovědět na výzvu",
+      "description": "Stiskne tlačítko výzvy, kterou tiskárna zobrazuje, když čeká na člověka, například při došlém filamentu nebo připomínce filtru.",
+      "fields": {
+        "entity_id": {
+          "name": "Výzva",
+          "description": "Senzor Výzva tiskárny."
+        },
+        "button": {
+          "name": "Tlačítko",
+          "description": "Popisek tlačítka, které se má stisknout, jak ho uvádí seznam buttons senzoru Výzva."
+        }
+      }
+    },
+    "cancel_object": {
+      "name": "Zrušit objekt",
+      "description": "Tiskárna přeskočí jeden objekt tisku po zbytek tisku a ostatní dotiskne.",
+      "fields": {
+        "entity_id": {
+          "name": "Objekty",
+          "description": "Senzor Objekty tiskárny."
+        },
+        "object": {
+          "name": "Objekt",
+          "description": "ID nebo název objektu, jak je uvádí seznam objects senzoru Objekty."
+        }
+      }
+    },
+    "move_in_queue": {
+      "name": "Přesunout ve frontě",
+      "description": "Přesune čekající soubor na nové místo mezi čekajícími soubory tiskové fronty tiskárny.",
+      "fields": {
+        "entity_id": {
+          "name": "Fronta",
+          "description": "Senzor Fronta tiskárny."
+        },
+        "entry": {
+          "name": "Soubor",
+          "description": "ID souboru ve frontě, jak ho uvádí seznam entries senzoru Fronta."
+        },
+        "position": {
+          "name": "Pozice",
+          "description": "Nové místo mezi čekajícími soubory: 0 je další na řadě, místo za koncem je konec."
+        }
+      }
+    },
+    "remove_from_queue": {
+      "name": "Odebrat z fronty",
+      "description": "Odebere čekající soubor z tiskové fronty tiskárny.",
+      "fields": {
+        "entity_id": {
+          "name": "Fronta",
+          "description": "Senzor Fronta tiskárny."
+        },
+        "entry": {
+          "name": "Soubor",
+          "description": "ID souboru ve frontě, jak ho uvádí seznam entries senzoru Fronta."
+        }
+      }
     }
   }
 }

@@ -29,6 +29,12 @@
       },
       "stop": {
         "default": "mdi:stop"
+      },
+      "queue_start": {
+        "default": "mdi:play-box-multiple-outline"
+      },
+      "queue_ready": {
+        "default": "mdi:checkbox-marked-circle-outline"
       }
     },
     "number": {
@@ -39,6 +45,9 @@
     "sensor": {
       "state": {
         "default": "mdi:printer-3d"
+      },
+      "last_print": {
+        "default": "mdi:history"
       },
       "progress": {
         "default": "mdi:progress-clock"
@@ -84,7 +93,30 @@
       },
       "axis_z": {
         "default": "mdi:axis-z-arrow"
+      },
+      "queue": {
+        "default": "mdi:tray-full"
+      },
+      "prompt": {
+        "default": "mdi:message-alert-outline"
+      },
+      "objects": {
+        "default": "mdi:shape-outline"
       }
+    }
+  },
+  "services": {
+    "answer_prompt": {
+      "service": "mdi:gesture-tap-button"
+    },
+    "cancel_object": {
+      "service": "mdi:close-box-outline"
+    },
+    "move_in_queue": {
+      "service": "mdi:swap-vertical"
+    },
+    "remove_from_queue": {
+      "service": "mdi:tray-remove"
     }
   }
 }

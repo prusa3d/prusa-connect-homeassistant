@@ -51,6 +51,22 @@ FALLBACK_REFRESH: Final = timedelta(minutes=5)
 # How long to gather state-class events about one device before refetching it.
 DEVICE_REFETCH_DELAY: Final = 0.5
 
+# How many of a printer's ended prints its history keeps.
+HISTORY_LENGTH: Final = 10
+
+# How often the print queues are read: the simple-queue extension sends no
+# events, so a file added or moved in Prusa Connect shows after this long.
+QUEUE_REFRESH: Final = timedelta(seconds=30)
+
+# The names of a print's objects come from its file, which the printer reads
+# again when asked. The answer is asked for this often, this many times, before
+# the names are left out until the next full refresh.
+OBJECT_NAMES_WAIT: Final = 2.0
+OBJECT_NAMES_TRIES: Final = 15
+
+# The Prusa states in which a printer skips an object of its print.
+OBJECT_CANCEL_STATES: Final = frozenset({"printing", "paused", "attention"})
+
 # How long to wait before opening the event stream again after the server
 # refused it outright, rather than dropped it.
 STREAM_RESTART_DELAY: Final = 60

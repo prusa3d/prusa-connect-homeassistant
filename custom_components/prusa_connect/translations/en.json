@@ -167,6 +167,12 @@
       },
       "stop": {
         "name": "Stop print"
+      },
+      "queue_start": {
+        "name": "Print next"
+      },
+      "queue_ready": {
+        "name": "Set ready"
       }
     },
     "camera": {
@@ -208,6 +214,38 @@
           },
           "build_volume_z": {
             "name": "Build volume Z"
+          }
+        }
+      },
+      "last_print": {
+        "name": "Last print",
+        "state": {
+          "finished": "Finished",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "unknown": "Unknown"
+        },
+        "state_attributes": {
+          "file": {
+            "name": "File"
+          },
+          "outcome": {
+            "name": "Outcome"
+          },
+          "progress": {
+            "name": "Progress"
+          },
+          "started": {
+            "name": "Started"
+          },
+          "ended": {
+            "name": "Ended"
+          },
+          "duration": {
+            "name": "Duration"
+          },
+          "history": {
+            "name": "History"
           }
         }
       },
@@ -261,6 +299,54 @@
       },
       "feeder_command": {
         "name": "Tool {tool} feeder operation"
+      },
+      "queue": {
+        "name": "Queue",
+        "state_attributes": {
+          "next": {
+            "name": "Next file"
+          },
+          "printing": {
+            "name": "Printing"
+          },
+          "ready": {
+            "name": "Ready"
+          },
+          "starts_alone": {
+            "name": "Starts the next file by itself"
+          },
+          "entries": {
+            "name": "Files"
+          }
+        }
+      },
+      "prompt": {
+        "name": "Prompt",
+        "state_attributes": {
+          "text": {
+            "name": "Text"
+          },
+          "code": {
+            "name": "Code"
+          },
+          "buttons": {
+            "name": "Buttons"
+          },
+          "dialog_id": {
+            "name": "Prompt id"
+          }
+        }
+      },
+      "objects": {
+        "name": "Objects",
+        "state_attributes": {
+          "cancelled": {
+            "name": "Cancelled"
+          },
+          "objects": {
+            "name": "Objects"
+          }
+        }
       }
     },
     "update": {
@@ -284,6 +370,101 @@
     },
     "command_failed": {
       "message": "Sending the command failed: {error}"
+    },
+    "not_a_queue": {
+      "message": "{entity_id} is not a Queue sensor of Prusa Connect"
+    },
+    "not_loaded": {
+      "message": "The Prusa Connect entry of this sensor is not loaded"
+    },
+    "not_a_prompt": {
+      "message": "{entity_id} is not a Prompt sensor of Prusa Connect"
+    },
+    "no_prompt": {
+      "message": "{entity_id} shows no prompt to answer"
+    },
+    "not_a_button": {
+      "message": "The prompt has no button {button}; its buttons are {buttons}"
+    },
+    "not_objects": {
+      "message": "{entity_id} is not an Objects sensor of Prusa Connect"
+    },
+    "no_objects": {
+      "message": "The print on {entity_id} has no objects to cancel"
+    },
+    "not_printing": {
+      "message": "The printer skips an object only while it prints"
+    },
+    "not_an_object": {
+      "message": "The print has no object {object}"
+    },
+    "ambiguous_object": {
+      "message": "More than one object is named {object}; name it by its id: {ids}"
+    },
+    "object_cancelled": {
+      "message": "The printer already skips {object}"
+    }
+  },
+  "services": {
+    "answer_prompt": {
+      "name": "Answer prompt",
+      "description": "Presses a button of the prompt a printer shows while it waits for a person, such as a filament runout or a filter reminder.",
+      "fields": {
+        "entity_id": {
+          "name": "Prompt",
+          "description": "The printer's Prompt sensor."
+        },
+        "button": {
+          "name": "Button",
+          "description": "The label of the button to press, as the Prompt sensor's buttons list it."
+        }
+      }
+    },
+    "cancel_object": {
+      "name": "Cancel object",
+      "description": "Has the printer skip one object of its print for the rest of the print, and print the others.",
+      "fields": {
+        "entity_id": {
+          "name": "Objects",
+          "description": "The printer's Objects sensor."
+        },
+        "object": {
+          "name": "Object",
+          "description": "The object's id or name, as the Objects sensor's objects list them."
+        }
+      }
+    },
+    "move_in_queue": {
+      "name": "Move in queue",
+      "description": "Puts a waiting file at a new place among the waiting files of a printer's print queue.",
+      "fields": {
+        "entity_id": {
+          "name": "Queue",
+          "description": "The printer's Queue sensor."
+        },
+        "entry": {
+          "name": "File",
+          "description": "The id of the file on the queue, as the Queue sensor's entries list it."
+        },
+        "position": {
+          "name": "Position",
+          "description": "The new place among the waiting files: 0 is the next to print, and a place past the end is the end."
+        }
+      }
+    },
+    "remove_from_queue": {
+      "name": "Remove from queue",
+      "description": "Takes a waiting file off a printer's print queue.",
+      "fields": {
+        "entity_id": {
+          "name": "Queue",
+          "description": "The printer's Queue sensor."
+        },
+        "entry": {
+          "name": "File",
+          "description": "The id of the file on the queue, as the Queue sensor's entries list it."
+        }
+      }
     }
   }
 }

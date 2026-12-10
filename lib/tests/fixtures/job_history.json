@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "id": "0193a6c2-7f10-7c3e-9a51-3f2b8d6c0a01",
+      "device_job_id": "57",
+      "device_id": "637d5756-4645-4a08-906f-e8dbb9afc56f",
+      "path": "/usb/tangle.bgcode",
+      "display_name": "tangle.bgcode",
+      "state": "FINISHED",
+      "progress": 100,
+      "time_remaining_ms": 0,
+      "started": "2026-11-30T14:02:11Z",
+      "ended": "2026-11-30T16:47:41Z",
+      "outcome": "finished"
+    },
+    {
+      "id": "0193a6c2-7f10-7c3e-9a51-3f2b8d6c0a02",
+      "device_job_id": "56",
+      "device_id": "637d5756-4645-4a08-906f-e8dbb9afc56f",
+      "path": "/usb/bracket_0.4n_PLA.bgcode",
+      "display_name": "bracket_0.4n_PLA.bgcode",
+      "state": "STOPPED",
+      "progress": 37,
+      "time_remaining_ms": 2700000,
+      "started": "2026-11-29T09:15:00Z",
+      "ended": "2026-11-29T09:58:30Z",
+      "outcome": "cancelled"
+    },
+    {
+      "id": "0193a6c2-7f10-7c3e-9a51-3f2b8d6c0a03",
+      "device_job_id": "55",
+      "device_id": "637d5756-4645-4a08-906f-e8dbb9afc56f",
+      "path": "/usb/vase.bgcode",
+      "display_name": "",
+      "state": "ERROR",
+      "progress": 12,
+      "time_remaining_ms": 5400000,
+      "started": "2026-11-28T20:00:00Z",
+      "ended": "2026-11-28T20:31:05Z",
+      "outcome": "failed"
+    }
+  ],
+  "limit": 10
+}

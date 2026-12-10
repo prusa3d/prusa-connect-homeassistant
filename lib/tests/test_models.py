@@ -4,8 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from prusa_connect import Device, DeviceStates, ToolTree, parse_tool_id
-from prusa_connect.models import Event
+from prusa_connect import (
+    Device,
+    DeviceJob,
+    DeviceStates,
+    Dialog,
+    JobObject,
+    PrinterQueue,
+    ToolTree,
+    parse_tool_id,
+)
+from prusa_connect.models import Event, describe_code
 
 from .conftest import load
 
@@ -89,6 +98,88 @@ def test_klipper_has_no_features() -> None:
     assert device.arguments("core.command.set_nozzle_temperature") == ["celsius"]
 
 
+def test_dialog() -> None:
+    device = Device.from_dict(load("device_mk4s_mmu.json"))
+    assert device.dialog == Dialog(
+        id=1,
+        code="10101",
+        title="Filament runout",
+        text="Load filament and continue.",
+        buttons=("Continue", "Cancel"),
+        labels=("Continue", "Cancel"),
+    )
+    # The server closes a dialog by taking its id away, or by an id of 0.
+    device.apply("/dialog/id", 0)
+    assert device.dialog is None
+    device.apply("/dialog/id", None)
+    assert device.dialog is None
+    assert Device.from_dict(load("device_coreone.json")).dialog is None
+
+
+def test_dialog_with_a_code_alone() -> None:
+    """A printer that sends only a code gets the words its screen shows for it."""
+    device = Device.from_dict(load("device_coreone.json"))
+    for path, value in (
+        ("/dialog/id", 9),
+        ("/dialog/code", "36832"),
+        ("/dialog/buttons", ["Ignore", "Postpone5Days"]),
+    ):
+        device.apply(path, value)
+    dialog = device.dialog
+    assert dialog is not None
+    assert dialog.title == "HEPA Filter Expired"
+    assert dialog.text == "The HEPA filter has expired. Change the HEPA filter before your next print."
+    assert dialog.buttons == ("Ignore", "Postpone5Days")
+    assert dialog.labels == ("Ignore", "Postpone")
+    # The XL has words of its own for the same error.
+    assert describe_code("17832") == (
+        "Warning",
+        "The HEPA filter has expired. Change the HEPA filter before your next print. "
+        "Visit prusa.io/xl-filter for more information.",
+    )
+    # An MMU code is never read as a printer's, and a code nobody knows has no words.
+    assert describe_code("04832") is None
+    assert describe_code("36999") is None
+    assert describe_code("not a code") is None
+
+
+def test_job_objects() -> None:
+    device = Device.from_dict(load("device_coreone.json"))
+    # A printer that said nothing about objects has none, not an empty set.
+    assert device.job_objects is None
+    assert device.job_id == "3"
+    device.apply(
+        "/job/objects",
+        [
+            {"id": 2, "cancelled": False},
+            {"id": 0, "cancelled": True},
+            {"id": 2, "cancelled": True},
+            {"id": "x", "cancelled": True},
+            "not an object",
+            {"id": 1, "name": "Gear", "cancelled": False},
+        ],
+    )
+    # Ordered by id, the later of two entries for one id, malformed entries left out.
+    assert device.job_objects == (
+        JobObject(0, None, True),
+        JobObject(1, "Gear", False),
+        JobObject(2, None, True),
+    )
+    device.apply("/job/objects", [])
+    assert device.job_objects == ()
+    # Without the path, the print record's objects stand in, while it is the same print.
+    device.apply("/job/objects", None)
+    record = load("device_coreone.json")
+    record["job"]["objects"] = [{"id": 0, "cancelled": False}, {"id": 1, "cancelled": True}]
+    record["job"]["object_count"] = 2
+    recorded = Device.from_dict(record)
+    assert recorded.job is not None
+    assert recorded.job.object_count == 2
+    assert recorded.job_objects == (JobObject(0, None, False), JobObject(1, None, True))
+    recorded.apply("/job/path", "/usb/other.bgcode")
+    assert recorded.job_objects is None
+
+
 def test_apply_and_remove() -> None:
     device = Device.from_dict(load("device_coreone.json"))
     device.apply("/tools/0/nozzle_temp", 180.5)
@@ -156,3 +247,28 @@ def test_event_accessors() -> None:
     assert other.device_id == "d"
     assert other.time is None
     assert Event(type="x", envelope={"data": []}).data == {}
+
+
+def test_device_job() -> None:
+    jobs = [DeviceJob.from_dict(item) for item in load("job_history.json")["items"]]
+    # A print with no display name is called by its file.
+    assert jobs[2].name == "vase.bgcode"
+    assert jobs[2].outcome == "failed"
+    running = DeviceJob.from_dict(
+        {"path": "/usb/a.bgcode", "started": "2026-11-30T14:02:11Z", "progress": "x"}
+    )
+    assert running.ended is None
+    assert running.outcome is None
+    assert running.progress is None
+    assert running.duration is None
+
+
+def test_printer_queue_from_a_sparse_answer() -> None:
+    queue = PrinterQueue.from_dict({"device_id": "d", "printer": None, "entries": [{"id": "e"}, "x"]})
+    assert queue.device_id == "d"
+    assert not queue.may_change
+    assert not queue.can_be_ready
+    assert len(queue.entries) == 1
+    assert queue.active is None
+    assert queue.waiting == ()
+    assert queue.entries[0].added_at is None

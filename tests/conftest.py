@@ -22,8 +22,11 @@ from custom_components.prusa_connect.library import (
     Camera,
     CommandResult,
     Device,
+    DeviceJob,
     DeviceStates,
+    FileObjects,
     Health,
+    PrinterQueue,
     PrusaConnect,
     SetupStatus,
     Snapshot,
@@ -83,7 +86,25 @@ class FakeClient(PrusaConnect):
             record = load(name)
             self.records[record["id"]] = record
         self.cameras_data = load("cameras.json")["items"]
+        self.histories: dict[str, list[dict[str, Any]]] = {}
+        for item in load("job_history.json")["items"]:
+            self.histories.setdefault(item["device_id"], []).append(item)
+        self.history_error: Exception | None = None
+        self.history_calls: list[str] = []
+        self.queues_data: dict[str, dict[str, Any]] = {
+            q["device_id"]: q for q in load("queues.json")["queues"]
+        }
+        self.queue_error: Exception | None = None
+        self.queue_action_error: Exception | None = None
+        self.queue_reads = 0
+        self.queue_calls: list[tuple[str | bool, ...]] = []
         self.commands: list[tuple[str, str, dict[str, Any]]] = []
+        # The answers about one file on a printer, by device and storage-prefixed path.
+        self.files_data: dict[tuple[str, str], dict[str, Any]] = {}
+        self.file_calls: list[tuple[str, str, bool]] = []
+        self.files_error: Exception | None = None
+        # How many answers about a file still say the printer is reading it.
+        self.files_reading = 0
         self.command_error: Exception | None = None
         self.error: Exception | None = None
         self.devices_calls = 0
@@ -153,6 +174,59 @@ class FakeClient(PrusaConnect):
         if self.error:
             raise self.error
         return Device.from_dict(copy.deepcopy(self.records[device_id]))
+
+    async def job_history(self, device_id: str, limit: int = 10) -> list[DeviceJob]:
+        self.history_calls.append(device_id)
+        if self.error:
+            raise self.error
+        if self.history_error:
+            raise self.history_error
+        return [DeviceJob.from_dict(item) for item in self.histories.get(device_id, [])[:limit]]
+
+    async def queues(self) -> dict[str, PrinterQueue]:
+        self.queue_reads += 1
+        if self.error:
+            raise self.error
+        if self.queue_error:
+            raise self.queue_error
+        return {key: PrinterQueue.from_dict(copy.deepcopy(q)) for key, q in self.queues_data.items()}
+
+    def _queue_answer(self, device_id: str, *call: str | bool) -> PrinterQueue:
+        if self.queue_action_error:
+            raise self.queue_action_error
+        self.queue_calls.append(call)
+        return PrinterQueue.from_dict(copy.deepcopy(self.queues_data[device_id]))
+
+    async def queue_start(self, device_id: str) -> PrinterQueue:
+        return self._queue_answer(device_id, "start", device_id)
+
+    async def queue_set_ready(self, device_id: str, ready: bool = True) -> PrinterQueue:
+        self.queues_data[device_id]["printer"]["ready"] = ready
+        return self._queue_answer(device_id, "ready", device_id, ready)
+
+    async def queue_move(self, device_id: str, entry_id: str, position: int) -> PrinterQueue:
+        queue = self.queues_data[device_id]
+        entry = next(e for e in queue["entries"] if e["id"] == entry_id)
+        waiting = [e for e in queue["entries"] if e["state"] == "waiting" and e is not entry]
+        waiting.insert(position, entry)
+        queue["entries"] = [e for e in queue["entries"] if e["state"] != "waiting"] + waiting
+        return self._queue_answer(device_id, "move", device_id, entry_id, str(position))
+
+    async def queue_remove(self, device_id: str, entry_id: str) -> PrinterQueue:
+        queue = self.queues_data[device_id]
+        queue["entries"] = [e for e in queue["entries"] if e["id"] != entry_id]
+        return self._queue_answer(device_id, "remove", device_id, entry_id)
+
+    async def file_objects(self, device_id: str, path: str, *, refresh: bool = False) -> FileObjects:
+        self.file_calls.append((device_id, path, refresh))
+        if self.files_error:
+            raise self.files_error
+        listing_path = path.lstrip("/")
+        reading = self.files_reading > 0
+        if reading:
+            self.files_reading -= 1
+        data = self.files_data.get((device_id, listing_path), {"directory": {}, "items": []})
+        return FileObjects.from_listing(listing_path, {**data, "reading": reading})
 
     async def cameras(self, device_id: str | None = None) -> list[Camera]:
         if self.error:
