@@ -1,0 +1,19 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Card</title>
+<style>body{margin:12px;background:#111;color:#e1e1e1;font-family:Roboto,Arial,sans-serif;--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--primary-color:#03a9f4;--divider-color:#333;--secondary-background-color:#2b2b2b;--card-background-color:#1c1c1c}ha-card{display:block;background:#1c1c1c;border-radius:12px}</style>
+<div id="stage"></div>
+<script type="module">
+// Query: d = device of mock.js, c = card config as JSON, width, lang, and any entity id = its state
+import '/custom_components/prusa_connect/frontend/prusa-connect-printer-card.js';
+import { hass } from './mock.js';
+const query = new URLSearchParams(location.search), card = document.createElement('prusa-connect-printer-card');
+document.getElementById('stage').style.width = (query.get('width') || 700) + 'px';
+if (query.get('lang')) hass.locale.language = query.get('lang');
+hass.fetchWithAuth = url => fetch(url.startsWith('/api/prusa_connect/print_file/') ? '/card/test/fixtures/block.bgcode' : url);
+for (const [id, v] of query) if (hass.states[id]) hass.states[id] = { ...hass.states[id], state: v };
+const since = new Date(Date.now() - 20000).toISOString();
+for (const s of Object.values(hass.states)) s.last_changed = since;
+card.setConfig({ device_id: query.get('d'), ...JSON.parse(query.get('c') || '{}') });
+card.hass = hass;
+document.getElementById('stage').append(card);
+window.card = card;
+</script>

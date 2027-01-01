@@ -24,6 +24,7 @@ from .entity import (
     enabled_slots,
 )
 from .library import Device, Tool
+from .print_file_entities import print_file_binary_sensors
 
 PARALLEL_UPDATES = 0
 
@@ -61,6 +62,7 @@ HEAD_FLAGS: tuple[ToolBinarySensorDescription, ...] = (
 
 def _entities(coordinator: PrusaConnectCoordinator, device: Device) -> Iterator[Entity]:
     yield ConnectedBinarySensor(coordinator, device)
+    yield from print_file_binary_sensors(coordinator, device)
     for head in enabled_heads(device):
         if head.active is not None:
             yield ToolBinarySensor(coordinator, device, head, ACTIVE)

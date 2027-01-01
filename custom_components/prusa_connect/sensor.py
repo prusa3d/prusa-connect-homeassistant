@@ -36,6 +36,7 @@ from .entity import (
     enabled_slots,
 )
 from .library import Device, Tool
+from .print_file_entities import print_file_sensors
 
 PARALLEL_UPDATES = 0
 
@@ -214,6 +215,7 @@ def _entities(coordinator: PrusaConnectCoordinator, device: Device) -> Iterator[
     for description in PRINTER_SENSORS:
         if description.exists_fn(device):
             yield PrinterSensor(coordinator, device, description)
+    yield from print_file_sensors(coordinator, device)
     for head in enabled_heads(device):
         for tool_description in HEAD_SENSORS:
             if tool_description.exists_fn(device, head):

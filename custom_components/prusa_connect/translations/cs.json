@@ -126,6 +126,8 @@
         "data": {
           "cameras": "Entity kamer",
           "update_throttle": "Minimální odstup aktualizací stavu",
+          "printer_card": "Karta 3D tiskárny",
+          "print_files": "Stahovat tiskové soubory",
           "sidebar": "Zobrazit webovou aplikaci v postranním panelu",
           "panel_url": "Adresa webové aplikace",
           "prerelease": "Nabízet alpha a beta verze"
@@ -133,6 +135,8 @@
         "data_description": {
           "cameras": "Vytvořit entitu kamery pro každou kameru nastavenou v Prusa Connect.",
           "update_throttle": "Měření chodí několikrát za sekundu; do Home Assistantu se zapisují nejvýše takto často.",
+          "printer_card": "Zpřístupní kartu „3D printer“ ve všech ovládacích panelech. Obsahuje 3D model tiskárny CORE One; pro ostatní tiskárny zobrazí obecný nebo váš vlastní model. Po změně znovu načtěte prohlížeč.",
+          "print_files": "Kopíruje soubor probíhajícího tisku z Prusa Connect, aby karta mohla zobrazit skutečný díl. Uchová se nejvýše 100 souborů nebo 2 GB.",
           "sidebar": "Položka v postranním panelu otevře Prusa Connect uvnitř Home Assistantu. Do Prusa Connect se přihlásíte tam.",
           "panel_url": "Adresa, na které Prusa Connect otevírá váš prohlížeč, pokud se liší od té, kterou používá Home Assistant. Home Assistant běžící přes https tu potřebuje adresu https.",
           "prerelease": "Entita aktualizace nabízí i předběžné verze serveru, nejen stabilní."
@@ -156,6 +160,9 @@
       },
       "nozzle_hardened": {
         "name": "Nástroj {tool} kalená tryska"
+      },
+      "save_to_storage": {
+        "name": "Ukládat do úložiště"
       }
     },
     "button": {
@@ -261,6 +268,18 @@
       },
       "feeder_command": {
         "name": "Nástroj {tool} operace podavače"
+      },
+      "print_file": {
+        "name": "Tiskový soubor",
+        "state": {
+          "stored": "Uložen",
+          "missing": "Není na serveru",
+          "no_print": "Žádný tisk",
+          "failed": "Server neodpovídá"
+        }
+      },
+      "slicer_link": {
+        "name": "Naposledy použito z PrusaSliceru"
       }
     },
     "update": {

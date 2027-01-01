@@ -2,7 +2,8 @@
   "domain": "prusa_connect",
   "name": "Prusa Connect (on-premise)",
   "after_dependencies": [
-    "frontend"
+    "frontend",
+    "http"
   ],
   "categories": [
     "computers_network.printers"

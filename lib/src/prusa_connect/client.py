@@ -9,6 +9,7 @@ import random
 from collections.abc import AsyncIterator, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
 
@@ -38,11 +39,15 @@ from .models import (
     Camera,
     CommandResult,
     Device,
+    DeviceJobs,
     DeviceStates,
     Event,
     Health,
     SetupStatus,
+    SlicerLink,
     Snapshot,
+    Storage,
+    StorageEntry,
     StreamConnected,
     parse_tool_id,
 )
@@ -71,6 +76,11 @@ _PAIRING_GONE = ("core.auth/APP_PAIRING_EXPIRED", "core.auth/APP_PAIRING_UNKNOWN
 # RFC 8628: a slow_down answer adds five seconds to the interval for good.
 _SLOW_DOWN_STEP = 5
 DEVICE_PAGE_SIZE = 100
+# The server module that lets PrusaSlicer 2 print through this server.
+SLICER_MODULE = "com.github.aux.prusa3d.prusaslicer2-connector"
+# A print file can be large: only a transfer that stalls is given up early.
+DOWNLOAD_TIMEOUT = 300.0
+DOWNLOAD_CHUNK = 256 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,6 +291,60 @@ class PrusaConnect:
     async def device(self, device_id: str) -> Device:
         """One device record."""
         return Device.from_dict(await self._json("GET", f"{API}/devices/{device_id}"))
+
+    async def jobs(self, device_id: str) -> DeviceJobs:
+        """What a printer prints now, and what it printed last."""
+        return DeviceJobs.from_dict(await self._json("GET", f"{API}/devices/{device_id}/jobs"))
+
+    async def slicer_link(self, device_id: str) -> SlicerLink:
+        """How PrusaSlicer 2 reaches a printer through this server.
+
+        Raises :class:`NotFoundError` on a server without the PrusaSlicer 2
+        Connector module.
+        """
+        path = f"{API}/modules/{SLICER_MODULE}/printers/{device_id}"
+        keep = await self._json("GET", f"{path}/keep")
+        seen = await self._json("GET", f"{path}/seen")
+        return SlicerLink.from_dict(f"{self.url}{path}/", keep, seen)
+
+    # -- storages ----------------------------------------------------------
+
+    async def storages(self) -> list[Storage]:
+        """The storages of the server. Takes the server's ``read_storage`` action."""
+        data = await self._json("GET", f"{API}/storages")
+        return [Storage.from_dict(item) for item in data.get("items") or []]
+
+    async def storage_files(self, storage: str, path: str = "") -> list[StorageEntry]:
+        """The entries directly inside one folder of a storage."""
+        data = await self._json(
+            "GET", f"{API}/storages/{quote(storage, safe='')}/files", params={"path": path}
+        )
+        return [StorageEntry.from_dict(item) for item in data.get("items") or []]
+
+    async def download(
+        self, storage: str, path: str, *, total_timeout: float = DOWNLOAD_TIMEOUT
+    ) -> AsyncIterator[bytes]:
+        """Read one file of a storage, chunk by chunk.
+
+        A storage that hands out a URL of its own answers with a redirect,
+        which is not followed: the token must not travel to another host.
+        """
+        response = await self._send(
+            "GET",
+            f"{API}/storages/{quote(storage, safe='')}/content",
+            params={"path": path},
+            headers={"Accept": "*/*"},
+            client_timeout=aiohttp.ClientTimeout(total=total_timeout, sock_connect=10, sock_read=30),
+        )
+        try:
+            if response.status != 200:
+                raise ApiError(response.status, detail=f"{storage} did not serve the file itself")
+            async for chunk in response.content.iter_chunked(DOWNLOAD_CHUNK):
+                yield chunk
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise CannotConnectError(f"reading a file of {storage} failed: {err!r}") from err
+        finally:
+            response.release()
 
     # -- commands ----------------------------------------------------------
 

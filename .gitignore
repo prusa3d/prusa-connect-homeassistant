@@ -12,3 +12,4 @@ coverage.xml
 .DS_Store
 dev/ha-config/
 dev/prusa-connect/
+card/node_modules

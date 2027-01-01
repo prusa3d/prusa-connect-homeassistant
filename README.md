@@ -120,6 +120,8 @@ When the token expires or is revoked, Home Assistant asks to pair again or for a
 |---|---|---|
 | Camera entities | on | Create a camera entity for every camera declared in Prusa Connect |
 | Minimum time between state updates | 1 s | Readings arrive several times a second; they are written to Home Assistant at most this often |
+| 3D printer card | on | Loads the [3D printer card](#3d-printer-card) in every dashboard |
+| Fetch print files | on | Copies the file of the running print from the server, so the card can draw the real part. At most 100 files or 2 GB are kept |
 | Show the web app in the sidebar | on | A *Prusa Connect* item in the sidebar opens the web app in a frame; you sign in to Prusa Connect there |
 | Web app address | the server's address | The address your browser opens Prusa Connect at, when it differs from the one Home Assistant uses |
 | Offer alpha and beta releases | on | Inside Home Assistant only: the update entity offers pre-releases too |
@@ -142,6 +144,7 @@ history.
 | Head `/tools/<n>` | Nozzle temperature, nozzle target (number, `0` switches the heater off), active, material (heads without a feeder), nozzle diameter, high-flow and hardened nozzle, print and heatbreak fan speed (diagnostic) |
 | Feeder (MMU) on a head | Feeder progress code and current operation (diagnostic) |
 | Feeder slot `/tools/<n>.<k>` | Material, active |
+| Printer, with *Fetch print files* on | Print file (enum), last used by PrusaSlicer, *Save to storage* (all diagnostic) |
 | Camera | Still images from the server's snapshots; the live view is proxied when the camera offers one |
 
 Entities are created from what each printer reports, so an MK4S with an MMU gets slot entities, an XL gets
@@ -153,6 +156,44 @@ states where they make sense (pause while printing, resume while paused).
 
 Printers of other vendors connected through a Prusa Connect driver get the same entities for whatever
 their driver reports.
+
+### 3D printer card
+
+The integration brings a dashboard card along: *Edit dashboard → Add card → 3D printer*, pick a printer,
+done. No dashboard resource has to be added. The card shows a 3D model that moves with the print, the
+growing part, temperatures, layer, time left, and buttons for the camera, pause, resume and stop (stop asks
+first). It is available in English and German.
+
+```yaml
+type: custom:prusa-connect-printer-card
+device_id: 0123456789abcdef   # picked in the visual editor
+```
+
+**The motion is calculated, not measured.** Printers do not report X and Y while printing. The card reads
+the print file, and the progress and Z the printer reports say where in the file the print is. Without the
+file the card draws a plain block instead. The file comes from the storages of the Prusa Connect server, so
+turn on *Save to storage* of the PrusaSlicer 2 Connector there. The integration keeps the copies in
+`<config>/prusa_connect_print_files` and hands them out only to people signed in to Home Assistant.
+
+#### Other printers
+
+The card is not limited to the CORE One, nor to Prusa Connect. A 3D model of the **CORE One** is included;
+every other printer is shown with a generic model until you add your own:
+
+1. Put a `.glb` file into `<config>/www/3d_models/`. The card editor shows the file name it looks for, for
+   example `prusa_mk4s.glb`, `prusa_xl.glb`, `prusa_mini.glb`, `bambu_lab_p1s.glb`, `voron_2_4.glb` or
+   `creality_k1.glb`. An unknown printer gets a name made of manufacturer and model (`sovol_sv08.glb`). Any
+   other name works with the option *File name*.
+2. To make it move, name the moving nodes of the model: `Head_X` for the print head, `Gantry_Y` or `Gantry_Z`
+   for the gantry, `Bed_Z` or `Bed_Y` for the bed, and `Tool_1` to `Tool_5` for the heads of a tool changer.
+   CoreXY, bed slinger and moving gantry are told apart by these names and by the printer's model. Scale,
+   origin and direction can be set in the editor, or in the model itself as `extras` of the scene:
+   `"printer3d": {"kinematics": "corexy", "scale": 0.001, "home": [x, y, z], "limits": [[0, 250], [0, 220], [0, 270]]}`
+   with `home` being the position in mm the model was drawn in.
+
+Printers of other integrations can be picked too. The card knows the entities of PrusaLink, Bambu Lab,
+Moonraker and OctoPrint; anything it does not find can be chosen in the editor. Their print files are read
+from `<config>/www/print_files/` (a folder served without a login) when you put them there.
 
 ### How data is updated
 
@@ -241,6 +282,24 @@ python3.13 -m venv lib/.venv && lib/.venv/bin/pip install -e './lib[test]'
 
 The test fixtures in `lib/tests/fixtures` were recorded from the Prusa Connect demo
 (`go run -tags "full diagnostics" ./cmd/demo`).
+
+The 3D printer card lives in `card/` (Node 22). The built bundle and the shrunk models are committed, because
+HACS installs the integration as it is:
+
+```sh
+cd card && npm ci
+npm test
+npm run build    # src/ -> custom_components/prusa_connect/frontend/prusa-connect-printer-card.js
+npm run models   # models/ -> custom_components/prusa_connect/frontend/3d_models/
+node test/screenshot.mjs /tmp "core=d=core&sensor.core_state=printing"   # the card on a simulated Home Assistant
+```
+
+## Third-party material
+
+The card bundles [three.js](https://github.com/mrdoob/three.js) and
+[meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT) and [Lit](https://github.com/lit/lit)
+(BSD-3-Clause). The model of the CORE One is not under this repository's MIT licence. See
+[NOTICE.md](custom_components/prusa_connect/frontend/NOTICE.md).
 
 ## Brand
 

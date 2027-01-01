@@ -397,6 +397,102 @@ class JobSummary:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class PrintJob:
+    """One print of the jobs route. ``size`` is absent when the printer named none."""
+
+    display_name: str
+    path: str
+    size: int | None = None
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> PrintJob:
+        return cls(
+            display_name=str(data.get("display_name") or ""),
+            path=str(data.get("path") or ""),
+            size=_int(data.get("size")) or None,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceJobs:
+    """The answer of ``GET /api/v1/devices/{id}/jobs``."""
+
+    current: PrintJob | None = None
+    last: PrintJob | None = None
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> DeviceJobs:
+        current, last = data.get("current"), data.get("last")
+        return cls(
+            current=PrintJob.from_dict(current) if isinstance(current, Mapping) else None,
+            last=PrintJob.from_dict(last) if isinstance(last, Mapping) else None,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Storage:
+    """One storage of the server."""
+
+    name: str
+    display_name: str
+    browse: bool
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> Storage:
+        return cls(
+            name=str(data["name"]),
+            display_name=str(data.get("display_name", "")),
+            browse=bool(data.get("browse", True)),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class StorageEntry:
+    """A file or folder of a storage. ``path`` is relative to the storage's root."""
+
+    name: str
+    path: str
+    folder: bool = False
+    size: int = 0
+    modified: str = ""
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> StorageEntry:
+        return cls(
+            name=str(data.get("name", "")),
+            path=str(data["path"]),
+            folder=bool(data.get("folder", False)),
+            size=_int(data.get("size")) or 0,
+            modified=str(data.get("modified") or ""),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SlicerLink:
+    """What the PrusaSlicer 2 Connector module says about one printer.
+
+    ``keep`` is its *Save to storage* switch. ``url`` is the address
+    PrusaSlicer prints to; it carries no credential.
+    """
+
+    url: str
+    keep: bool | None = None
+    storage: str | None = None
+    folder: str | None = None
+    seen_at: str | None = None
+
+    @classmethod
+    def from_dict(cls, url: str, keep: Mapping[str, Any], seen: Mapping[str, Any]) -> SlicerLink:
+        return cls(
+            url=url,
+            keep=_bool(keep.get("on")),
+            storage=_str(keep.get("storage")) or None,
+            folder=_str(keep.get("folder")) or None,
+            seen_at=_str(seen.get("seen_at")) or None,
+        )
+
+
 @dataclass(slots=True)
 class Device:
     """One device record, with its state tree kept current by the caller.
