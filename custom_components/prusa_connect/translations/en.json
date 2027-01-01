@@ -126,6 +126,8 @@
         "data": {
           "cameras": "Camera entities",
           "update_throttle": "Minimum time between state updates",
+          "printer_card": "3D printer card",
+          "print_files": "Fetch print files",
           "sidebar": "Show the web app in the sidebar",
           "panel_url": "Web app address",
           "prerelease": "Offer alpha and beta releases"
@@ -133,6 +135,8 @@
         "data_description": {
           "cameras": "Create a camera entity for every camera declared in Prusa Connect.",
           "update_throttle": "Readings arrive several times a second; they are written to Home Assistant at most this often.",
+          "printer_card": "Makes the \"3D printer\" card available in every dashboard. It brings a 3D model of the CORE One; for every other printer it shows a generic one or your own model. Reload the browser after a change.",
+          "print_files": "Copies the file of the running print from Prusa Connect, so the card can draw the real part. At most 100 files or 2 GB are kept.",
           "sidebar": "A sidebar item opens Prusa Connect inside Home Assistant. You sign in to Prusa Connect there.",
           "panel_url": "The address your browser opens Prusa Connect at, when it differs from the one Home Assistant uses. A Home Assistant served over https needs an https address here.",
           "prerelease": "The update entity offers pre-releases of the server too, not only stable ones."
@@ -156,6 +160,9 @@
       },
       "nozzle_hardened": {
         "name": "Tool {tool} hardened nozzle"
+      },
+      "save_to_storage": {
+        "name": "Save to storage"
       }
     },
     "button": {
@@ -261,6 +268,18 @@
       },
       "feeder_command": {
         "name": "Tool {tool} feeder operation"
+      },
+      "print_file": {
+        "name": "Print file",
+        "state": {
+          "stored": "Stored",
+          "missing": "Not on the server",
+          "no_print": "No print",
+          "failed": "Server does not answer"
+        }
+      },
+      "slicer_link": {
+        "name": "Last used by PrusaSlicer"
       }
     },
     "update": {

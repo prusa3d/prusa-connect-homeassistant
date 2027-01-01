@@ -1,0 +1,308 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Prusa Connect (on-premise)",
+        "description": "Wo soll der Prusa-Connect-Server laufen?",
+        "menu_options": {
+          "embedded": "In Home Assistant (hier installieren und ausführen)",
+          "external": "Mit einem Server verbinden, der woanders läuft"
+        }
+      },
+      "embedded": {
+        "title": "Prusa Connect in Home Assistant ausführen",
+        "description": "Home Assistant lädt die neueste Version von Prusa Connect herunter, prüft ihre Signatur und führt sie aus. Die Drucker und dein Browser erreichen den Server unter der Adresse und dem Port unten.",
+        "data": {
+          "port": "Port",
+          "host": "Adresse des Home-Assistant-Geräts"
+        },
+        "data_description": {
+          "port": "Ein Port, den kein anderer Dienst auf diesem Gerät nutzt.",
+          "host": "Unter dieser Adresse erreichen die Drucker und dein Browser den Server. Nimm die IP-Adresse des Geräts selbst. Ein Reverse-Proxy vor Home Assistant leitet diesen Port nicht weiter, seine Adresse funktioniert hier also nicht."
+        }
+      },
+      "external": {
+        "title": "Mit Prusa Connect verbinden",
+        "description": "Gib die Adresse deines Prusa-Connect-Servers ein, zum Beispiel https://192.168.1.10:8080.",
+        "data": {
+          "url": "URL"
+        },
+        "data_description": {
+          "url": "Die Adresse samt Port, unter der sich die Web-App von Prusa Connect öffnet."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Prusa Connect gefunden",
+        "description": "Möchtest du {name} unter {url} einrichten?"
+      },
+      "certificate": {
+        "title": "Diesem Zertifikat vertrauen?",
+        "description": "Der Server unter {url} zeigt ein Zertifikat, dem dieses System nicht vertraut. Das ist normal bei einem Server mit eigener Zertifizierungsstelle. Vergleiche diesen SHA-256-Fingerabdruck mit dem, den Prusa Connect anzeigt, und bestätige nur, wenn beide übereinstimmen:\n\n`{fingerprint}`\n\nHome Assistant vertraut danach genau diesem Zertifikat und keinem anderen."
+      },
+      "auth": {
+        "title": "Bei Prusa Connect anmelden",
+        "description": "Wie soll Home Assistant Zugriff auf {url} bekommen?",
+        "menu_options": {
+          "pair": "Mit einem Code koppeln (in Prusa Connect bestätigen)",
+          "token": "API-Token einfügen"
+        }
+      },
+      "token": {
+        "title": "API-Token",
+        "description": "Öffne in Prusa Connect unter {url} die Einstellungen, dann die API-Zugangsdaten (/settings/tokens), und erstelle ein Token für Home Assistant. Füge es hier ein. Ein Token gilt höchstens 365 Tage. Läuft es ab, wirst du nach einem neuen gefragt.",
+        "data": {
+          "token": "Token"
+        },
+        "data_description": {
+          "token": "Ein Bearer-Token, das mit pcl_ beginnt."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Neu anmelden",
+        "description": "Das Token für {url} wird nicht mehr akzeptiert.",
+        "menu_options": {
+          "pair": "Mit einem Code koppeln (in Prusa Connect bestätigen)",
+          "reauth_token": "Neues API-Token einfügen"
+        }
+      },
+      "reauth_token": {
+        "title": "Neues API-Token",
+        "description": "Erstelle in Prusa Connect unter {url} ein neues Token und füge es hier ein.",
+        "data": {
+          "token": "Token"
+        },
+        "data_description": {
+          "token": "Ein Bearer-Token, das mit pcl_ beginnt."
+        }
+      },
+      "reconfigure": {
+        "title": "Adresse des Servers ändern",
+        "data": {
+          "url": "URL"
+        },
+        "data_description": {
+          "url": "Die Adresse samt Port, unter der sich die Web-App von Prusa Connect öffnet."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung fehlgeschlagen",
+      "invalid_auth": "Das Token wurde nicht akzeptiert",
+      "insufficient_permissions": "Das Token darf keine Drucker lesen",
+      "invalid_url": "Gib eine http- oder https-Adresse ein",
+      "invalid_host": "Gib einen Hostnamen oder eine IP-Adresse ein",
+      "not_prusa_connect": "Unter dieser Adresse antwortet kein Prusa Connect",
+      "certificate_changed": "Das Zertifikat des Servers passt nicht mehr zum gespeicherten Fingerabdruck",
+      "unknown": "Unerwarteter Fehler"
+    },
+    "abort": {
+      "already_configured": "Dieser Server ist bereits eingerichtet",
+      "reauth_successful": "Die erneute Anmeldung war erfolgreich",
+      "reconfigure_successful": "Die Änderung war erfolgreich",
+      "not_supported": "Dieser Server nutzt eine API-Version, die diese Integration nicht unterstützt",
+      "cannot_connect": "Verbindung fehlgeschlagen",
+      "not_prusa_connect": "Unter dieser Adresse antwortet kein Prusa Connect",
+      "certificate_changed": "Das Zertifikat des Servers passt nicht mehr zum gespeicherten Fingerabdruck",
+      "pairing_denied": "Die Kopplung wurde in Prusa Connect abgelehnt",
+      "pairing_expired": "Der Kopplungscode ist abgelaufen, bevor er bestätigt wurde. Beginne von vorn",
+      "pairing_unavailable": "Dieser Server bietet keine Kopplung an. Füge stattdessen ein Token ein",
+      "invalid_auth": "Das Token wurde nicht akzeptiert",
+      "insufficient_permissions": "Der bestätigte Zugriff darf keine Drucker lesen",
+      "unknown": "Unerwarteter Fehler",
+      "install_failed": "Prusa Connect konnte nicht installiert werden oder ist nicht gestartet. Den Grund nennt das Protokoll von Home Assistant",
+      "embedded_has_no_address": "Der Server in Home Assistant hat keine Adresse, die sich ändern lässt",
+      "wrong_server": "Das ist ein anderer Prusa-Connect-Server als der, für den dieser Eintrag eingerichtet wurde. Füge ihn als neuen Server hinzu"
+    },
+    "progress": {
+      "wait_for_approval": "Öffne {url} und melde dich bei Prusa Connect an. Prüfe, ob der Code **{code}** lautet, und bestätige dann Home Assistant. Dieses Fenster macht danach von selbst weiter.",
+      "install": "Prusa Connect wird heruntergeladen, die Signatur geprüft und der Server gestartet …",
+      "first_run": "Öffne {url} und schließe den Einrichtungsassistenten von Prusa Connect ab. Wenn er nach dem Einrichtungscode fragt, gib ein:\n\n**{code}**\n\nLege dort dein Administratorkonto an. Dieses Fenster macht von selbst weiter, sobald der Assistent fertig ist."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "cameras": "Kamera-Entitäten",
+          "update_throttle": "Mindestzeit zwischen zwei Aktualisierungen",
+          "printer_card": "3D-Drucker-Karte",
+          "print_files": "Druckdateien abrufen",
+          "sidebar": "Web-App in der Seitenleiste anzeigen",
+          "panel_url": "Adresse der Web-App",
+          "prerelease": "Alpha- und Beta-Versionen anbieten"
+        },
+        "data_description": {
+          "cameras": "Legt für jede in Prusa Connect eingetragene Kamera eine Kamera-Entität an.",
+          "update_throttle": "Messwerte kommen mehrmals pro Sekunde an. Öfter als hier eingestellt werden sie nicht an Home Assistant übergeben.",
+          "printer_card": "Stellt die Karte „3D printer“ in allen Dashboards bereit. Ein 3D-Modell des CORE One ist dabei. Für jeden anderen Drucker zeigt sie ein allgemeines oder dein eigenes Modell. Lade nach einer Änderung den Browser neu.",
+          "print_files": "Kopiert die Datei des laufenden Drucks von Prusa Connect, damit die Karte das echte Bauteil zeigen kann. Es bleiben höchstens 100 Dateien oder 2 GB gespeichert.",
+          "sidebar": "Ein Eintrag in der Seitenleiste öffnet Prusa Connect in Home Assistant. Dort meldest du dich bei Prusa Connect an.",
+          "panel_url": "Die Adresse, unter der dein Browser Prusa Connect öffnet, falls sie von der abweicht, die Home Assistant nutzt. Läuft Home Assistant über https, muss hier auch eine https-Adresse stehen.",
+          "prerelease": "Die Update-Entität bietet auch Vorabversionen des Servers an, nicht nur stabile."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Gib eine http- oder https-Adresse ein"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "active": {
+        "name": "Werkzeug {tool} aktiv"
+      },
+      "slot_active": {
+        "name": "Werkzeug {tool} Slot {slot} aktiv"
+      },
+      "nozzle_high_flow": {
+        "name": "Werkzeug {tool} High-Flow-Düse"
+      },
+      "nozzle_hardened": {
+        "name": "Werkzeug {tool} gehärtete Düse"
+      },
+      "save_to_storage": {
+        "name": "Auf Speicher sichern"
+      }
+    },
+    "button": {
+      "pause": {
+        "name": "Druck pausieren"
+      },
+      "resume": {
+        "name": "Druck fortsetzen"
+      },
+      "stop": {
+        "name": "Druck stoppen"
+      }
+    },
+    "camera": {
+      "camera": {
+        "name": "Kamera {camera}"
+      }
+    },
+    "number": {
+      "bed_target_temperature": {
+        "name": "Heizbett Zieltemperatur"
+      },
+      "nozzle_target_temperature": {
+        "name": "Werkzeug {tool} Düse Zieltemperatur"
+      },
+      "speed": {
+        "name": "Druckgeschwindigkeit"
+      }
+    },
+    "sensor": {
+      "state": {
+        "name": "Status",
+        "state": {
+          "idle": "Bereit",
+          "busy": "Beschäftigt",
+          "ready": "Druckbereit",
+          "printing": "Druckt",
+          "paused": "Pausiert",
+          "finished": "Fertig",
+          "stopped": "Gestoppt",
+          "attention": "Achtung",
+          "error": "Fehler"
+        },
+        "state_attributes": {
+          "build_volume_x": {
+            "name": "Bauraum X"
+          },
+          "build_volume_y": {
+            "name": "Bauraum Y"
+          },
+          "build_volume_z": {
+            "name": "Bauraum Z"
+          }
+        }
+      },
+      "progress": {
+        "name": "Fortschritt"
+      },
+      "time_remaining": {
+        "name": "Restzeit"
+      },
+      "time_printing": {
+        "name": "Druckzeit"
+      },
+      "finish_time": {
+        "name": "Fertig um"
+      },
+      "job_name": {
+        "name": "Datei"
+      },
+      "bed_temperature": {
+        "name": "Heizbett Temperatur"
+      },
+      "axis_x": {
+        "name": "X-Position"
+      },
+      "axis_y": {
+        "name": "Y-Position"
+      },
+      "axis_z": {
+        "name": "Z-Position"
+      },
+      "nozzle_temperature": {
+        "name": "Werkzeug {tool} Düsentemperatur"
+      },
+      "material": {
+        "name": "Werkzeug {tool} Material"
+      },
+      "slot_material": {
+        "name": "Werkzeug {tool} Slot {slot} Material"
+      },
+      "nozzle_diameter": {
+        "name": "Werkzeug {tool} Düsendurchmesser"
+      },
+      "print_fan_speed": {
+        "name": "Werkzeug {tool} Bauteillüfter"
+      },
+      "heatbreak_fan_speed": {
+        "name": "Werkzeug {tool} Hotend-Lüfter"
+      },
+      "feeder_progress": {
+        "name": "Werkzeug {tool} Zuführung Fortschrittscode"
+      },
+      "feeder_command": {
+        "name": "Werkzeug {tool} Zuführung Vorgang"
+      },
+      "print_file": {
+        "name": "Druckdatei",
+        "state": {
+          "stored": "Vorhanden",
+          "missing": "Nicht auf dem Server",
+          "no_print": "Kein Druck",
+          "failed": "Server antwortet nicht"
+        }
+      },
+      "slicer_link": {
+        "name": "Zuletzt von PrusaSlicer genutzt"
+      }
+    },
+    "update": {
+      "server": {
+        "name": "Server"
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Prusa Connect ist nicht erreichbar: {error}"
+    },
+    "command_refused": {
+      "message": "Der Drucker hat den Befehl abgelehnt: {reason}"
+    },
+    "command_forbidden": {
+      "message": "Das Token darf diesen Drucker nicht steuern"
+    },
+    "command_unsupported": {
+      "message": "Dieser Drucker unterstützt den Befehl nicht"
+    },
+    "command_failed": {
+      "message": "Der Befehl konnte nicht gesendet werden: {error}"
+    }
+  }
+}

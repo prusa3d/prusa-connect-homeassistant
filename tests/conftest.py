@@ -22,11 +22,17 @@ from custom_components.prusa_connect.library import (
     Camera,
     CommandResult,
     Device,
+    DeviceJobs,
     DeviceStates,
     Health,
+    NotFoundError,
+    PrintJob,
     PrusaConnect,
     SetupStatus,
+    SlicerLink,
     Snapshot,
+    Storage,
+    StorageEntry,
     StreamItem,
 )
 from custom_components.prusa_connect.releases import Release
@@ -101,6 +107,13 @@ class FakeClient(PrusaConnect):
         self.first_run = asyncio.Event()
         self.first_run.set()
         self.setup_mode = "required"
+        # Print files: each printer's job, and what the server's storages hold.
+        self.jobs_data: dict[str, DeviceJobs] = {}
+        self.files: dict[tuple[str, str], list[StorageEntry]] = {}
+        self.contents: dict[tuple[str, str], bytes] = {}
+        self.links: dict[str, SlicerLink] = {}
+        self.downloads: list[tuple[str, str]] = []
+        self.listings = 0
 
     def record(self, device_id: str) -> dict[str, Any]:
         return self.records[device_id]
@@ -164,6 +177,38 @@ class FakeClient(PrusaConnect):
             raise self.error
         return Snapshot((FIXTURES / "snapshot.jpg").read_bytes(), "image/jpeg", "Sat, 24 Oct 2026")
 
+    async def jobs(self, device_id: str) -> DeviceJobs:
+        if self.error:
+            raise self.error
+        return self.jobs_data.get(device_id, DeviceJobs())
+
+    async def slicer_link(self, device_id: str) -> SlicerLink:
+        if device_id not in self.links:
+            raise NotFoundError(404)
+        return self.links[device_id]
+
+    async def storages(self) -> list[Storage]:
+        return [Storage(name, name, True) for name in dict.fromkeys(name for name, _ in self.files)]
+
+    async def storage_files(self, storage: str, path: str = "") -> list[StorageEntry]:
+        self.listings += 1
+        return self.files[storage, path]
+
+    async def download(self, storage: str, path: str, *, total_timeout: float = 0) -> AsyncIterator[bytes]:
+        self.downloads.append((storage, path))
+        content = self.contents[storage, path]
+        yield content[:3]
+        yield content[3:]
+
+    def store_file(self, device_id: str, name: str = "part.bgcode", content: bytes = b"GCDE-part") -> None:
+        """A running print whose file lies in a folder of a storage."""
+        self.jobs_data[device_id] = DeviceJobs(PrintJob(name, f"/usb/{name}", len(content)))
+        self.files = {
+            ("local", ""): [StorageEntry("prints", "prints", folder=True)],
+            ("local", "prints"): [StorageEntry(name, f"prints/{name}", size=len(content))],
+        }
+        self.contents["local", f"prints/{name}"] = content
+
     async def command(
         self,
         device_id: str,
@@ -183,6 +228,12 @@ class FakeClient(PrusaConnect):
             if isinstance(item, Exception):
                 raise item
             yield item
+
+
+@pytest.fixture(autouse=True)
+def config_folder(hass: HomeAssistant, tmp_path: Path) -> None:
+    """Print file copies go to a folder of the test."""
+    hass.config.config_dir = str(tmp_path)
 
 
 @pytest.fixture

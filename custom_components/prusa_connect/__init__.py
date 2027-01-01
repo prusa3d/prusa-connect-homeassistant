@@ -11,6 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
+from .card import async_register_card
 from .const import (
     CONF_FINGERPRINT,
     CONF_MODE,
@@ -29,6 +30,7 @@ from .coordinator import PrusaConnectConfigEntry, PrusaConnectCoordinator
 from .embedded import DATA_SETTINGS, ReleaseSettings, embedded_server
 from .library import PrusaConnect
 from .panel import async_register_panel
+from .print_files import async_setup_print_files
 from .server import ServerError
 
 PLATFORMS: list[Platform] = [
@@ -107,8 +109,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PrusaConnectConfigEntry)
         entry_type=dr.DeviceEntryType.SERVICE,
     )
 
+    await async_setup_print_files(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_register_panel(hass, entry)
+    await async_register_card(hass, entry)
     coordinator.async_start_stream()
     return True
 

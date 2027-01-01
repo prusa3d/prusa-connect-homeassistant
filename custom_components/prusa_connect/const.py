@@ -76,3 +76,18 @@ PRUSA_STATES: Final = (
     "attention",
     "error",
 )
+
+# -- The 3D printer card and the print files it draws --
+
+CONF_CARD: Final = "printer_card"
+DEFAULT_CARD: Final = True
+CONF_PRINT_FILES: Final = "print_files"
+DEFAULT_PRINT_FILES: Final = True
+
+# Under the configuration folder, never served without a login.
+PRINT_FILE_FOLDER: Final = "prusa_connect_print_files"
+PRINT_FILE_EXTENSIONS: Final = (".bgcode", ".gcode", ".gco", ".g")
+PRINT_FILE_MAX_SIZE: Final = 300 * 1024**2
+PRINT_FILE_MAX_COUNT: Final = 100
+PRINT_FILE_MAX_TOTAL: Final = 2 * 1024**3
+PRINT_FILE_INTERVAL: Final = timedelta(minutes=1)

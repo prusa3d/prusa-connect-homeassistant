@@ -37,17 +37,21 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import (
     CONF_CAMERAS,
+    CONF_CARD,
     CONF_FINGERPRINT,
     CONF_INSTANCE_ID,
     CONF_MODE,
     CONF_PANEL_URL,
     CONF_PORT,
     CONF_PRERELEASE,
+    CONF_PRINT_FILES,
     CONF_SIDEBAR,
     CONF_UPDATE_THROTTLE,
     DEFAULT_CAMERAS,
+    DEFAULT_CARD,
     DEFAULT_PORT,
     DEFAULT_PRERELEASE,
+    DEFAULT_PRINT_FILES,
     DEFAULT_SIDEBAR,
     DEFAULT_UPDATE_THROTTLE,
     DOMAIN,
@@ -618,6 +622,8 @@ class OptionsFlowHandler(OptionsFlowWithReload):
                         min=0.2, max=30, step=0.1, unit_of_measurement="s", mode=NumberSelectorMode.BOX
                     )
                 ),
+                vol.Required(CONF_CARD, default=DEFAULT_CARD): bool,
+                vol.Required(CONF_PRINT_FILES, default=DEFAULT_PRINT_FILES): bool,
                 vol.Required(CONF_SIDEBAR, default=DEFAULT_SIDEBAR): bool,
                 vol.Optional(CONF_PANEL_URL): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
             }

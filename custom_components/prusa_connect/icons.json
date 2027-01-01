@@ -18,6 +18,12 @@
       },
       "nozzle_hardened": {
         "default": "mdi:printer-3d-nozzle"
+      },
+      "save_to_storage": {
+        "default": "mdi:content-save-off-outline",
+        "state": {
+          "on": "mdi:content-save-outline"
+        }
       }
     },
     "button": {
@@ -84,6 +90,12 @@
       },
       "axis_z": {
         "default": "mdi:axis-z-arrow"
+      },
+      "print_file": {
+        "default": "mdi:file-check-outline"
+      },
+      "slicer_link": {
+        "default": "mdi:lan-connect"
       }
     }
   }

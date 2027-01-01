@@ -16,9 +16,11 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.prusa_connect.config_flow import normalize_url
 from custom_components.prusa_connect.const import (
     CONF_CAMERAS,
+    CONF_CARD,
     CONF_FINGERPRINT,
     CONF_INSTANCE_ID,
     CONF_PANEL_URL,
+    CONF_PRINT_FILES,
     CONF_SIDEBAR,
     CONF_UPDATE_THROTTLE,
     DOMAIN,
@@ -431,7 +433,13 @@ async def test_options(hass: HomeAssistant, setup_integration: MockConfigEntry) 
     )
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert setup_integration.options == {CONF_CAMERAS: False, CONF_UPDATE_THROTTLE: 5, CONF_SIDEBAR: True}
+    assert setup_integration.options == {
+        CONF_CAMERAS: False,
+        CONF_UPDATE_THROTTLE: 5,
+        CONF_SIDEBAR: True,
+        CONF_CARD: True,
+        CONF_PRINT_FILES: True,
+    }
     assert hass.states.async_entity_ids("camera") == []
 
 
